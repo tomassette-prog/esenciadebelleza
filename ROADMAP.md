@@ -52,13 +52,26 @@ Los tres flujos corren en el cron diario de las 03:30 (más avisos de reposició
 
 Auditoría 2026-11-13 (cuenta 5816732573): 3.495 productos, 49 no aprobados (+41 esa semana por la caída de Vercel del 13-nov, HTTP 402 por facturación).
 
-**Qué (pieza 1 — los 6 productos sin `[availability]`)**: son productos **sin variaciones activas en Supabase**. El tooling ya existe: el panel admin (`MerchantDiagnostico`) los lista como "🔴 Sin variaciones activas (availability)" y el botón **"Corregir todo"** de `MerchantCenterUploadSimple` los activa en Supabase. Ejecutar el diagnóstico y aplicar la corrección.
+**Verificado 2026-12-14** (cuenta 5816732573): 3.452 productos — Aprobado 3.44 mil · No aprobado 10 · Disponibilidad limitada 0. Los 10 se desglosan en 4 incidencias:
 
-**Qué (pieza 2 — los 38 "Página de producto no disponible")**: herida directa de la caída del día 13. La web está arriba; Google los re-aprueba solo al re-rastrear. **No tocar nada**: solo verificar en 48-72h (revisar pestaña "Requiere atención") que el número baja de 38 a 0.
+| Incidencia | Productos | Estado |
+|---|---|---|
+| Falta el atributo `[availability]` | 5 | items obsoletos, expiran solos (pieza 1) |
+| Imagen demasiado pequeña (<500×500) | 2 | accionables (pieza 3) |
+| Página de producto no disponible | 2 | se curan solos (eran 38, pieza 2) |
+| Superposición promocional en la imagen | 1 | accionable (pieza 3) |
 
-**Por qué**: cada producto no aprobado desaparece de los listados gratuitos de Shopping. Los 38 se curan solos; los 6 no (es un fallo de datos real).
+**Qué (pieza 1 — los `[availability]`, eran 6, quedan 5)**: DIAGNÓSTICO CORREGIDO (2026-12-14). **NO** son productos sin variaciones activas: los 5 tienen variaciones activas con stock 9999, pero `exclude_merchant = true` (migración 033 — cosmética/perfumería que Google rechaza por política: sin CPNP, ingredientes…): SPRAY LEAVE IN REESTRUCTURANTE WONDER NOURISHING 195ML FANOLA, CONCENTRADO EXOHYDRA 10 INTENSE ACID DE TAHE 30ML, DUCHA ANTIGOTEO DECOVERA, AMBAR AMBIENTADOR SPRAY VAINILLA, LENDAN OIL ESSENCES ETHERNAL MORINGA 70ML. Son items obsoletos de antes de la exclusión y **expiran solos** al seguir ausentes del feed. **NO usar el botón "Corregir todo"** de `MerchantCenterUploadSimple` sobre estos productos: los re-incluiría en el feed y Google los rechazaría por política.
 
-**Cómo comprobar que funciona**: "Requiere atención" → 0 productos con "Falta el atributo [availability]" y la curva de "No aprobado" volviendo a ~8.
+**Qué (pieza 2 — los 38 "Página de producto no disponible")**: CERRADO — de 38 a 2 (14-dic) y bajando. La web está arriba y Google los re-aprueba al re-rastrear. No tocar nada.
+
+**Qué (pieza 3 — 3 productos con imagen, lo único accionable)**:
+- "Peine Colores Transparente Cardar Ref.01625" y "Lima 100/180 Cebra Acolchada Curva Ref.03424" — imagen < 500×500. Buscar foto mayor del proveedor o fotografiar el producto.
+- "Lendan Care Series Ultra Shine Recovery 6X10ML (pack)" — la imagen del pack lleva superposición promocional (collage/texto). Sustituirla por una foto limpia.
+
+**Por qué**: cada producto no aprobado desaparece de los listados gratuitos de Shopping.
+
+**Cómo comprobar que funciona**: "Requiere atención" → 0 productos en las 4 incidencias (los 5 de availability y los 2 de página desaparecen solos; los 3 de imagen al sustituirlas).
 
 ---
 
@@ -78,3 +91,17 @@ Propuestas por Google con datos de la competencia (auditoría 2026-11-13):
 ## 6. Redirección 301 de `www` al dominio sin `www` — prioridad BAJA
 
 El 13-11 se arregló el DNS (`www` apuntaba al hosting antiguo de DonDominio) y ahora `www.esenciadebelleza.es` sirve la web **directamente** en vez de redirigir. El canonical ya consolida en `https://esenciadebelleza.es` (sin impacto SEO inmediato), pero lo limpio es una redirección 301 `www → apex` (middleware de Next o `vercel.json`) para que exista una única URL canónica real.
+
+---
+
+## 7. Imágenes de producto ≥ 500×500 antes del 31-ene-2027 — prioridad ALTA
+
+**Qué**: aviso de Google en la vista general de Merchant Center (14-dic-2026): **317 productos** tienen imagen principal de menos de 500×500 píxeles. A partir del **31 de enero de 2027** esas imágenes dejarán de aprobarse y los productos no se mostrarán en Google.
+
+**Por qué**: es el mayor riesgo de visibilidad del catálogo de golpe — se pasaría de ~10 productos no aprobados a más de 300 de un día para otro.
+
+**Cómo, en orden de coste**:
+1. Conseguir versiones grandes del proveedor (el sync de depeluqueriaproductos guarda `imagen_principal_url` original; probar variantes de tamaño de la URL del CDN).
+2. Decidir caso a caso con los que solo tengan foto pequeña: fotografía propia, otra imagen del producto, o `exclude_merchant = true` si no compensa listarlo.
+
+**Cómo comprobar que funciona**: el aviso desaparece de la vista general y ningún producto entra en "Imagen demasiado pequeña".
