@@ -431,12 +431,19 @@ export async function obtenerProductosRelacionados(
 ): Promise<string[]> {
   const supabase = getSupabase();
 
-  // Buscar productos que coincidan con la keyword
+  // Buscar productos que coincidan con la keyword: todas las palabras
+  // significativas (la primera sola falla en plurales — "ampollas" no casa
+  // con "AMPOLLA …", pero sí con la subcategoría "ampollas-y-serums")
+  const palabras = [...new Set(keyword.split(/\s+/).filter((p) => p.length > 3))].slice(0, 4);
+  const condiciones = (palabras.length ? palabras : [keyword.split(" ")[0]])
+    .map((p) => `nombre.ilike.%${p}%,subcategoria.ilike.%${p}%`)
+    .join(",");
+
   const { data } = await supabase
     .from("productos_padre")
     .select("nombre, marcas(nombre)")
     .eq("activo", true)
-    .or(`nombre.ilike.%${keyword.split(" ")[0]}%,subcategoria.ilike.%${keyword.split(" ")[0]}%`)
+    .or(condiciones)
     .limit(limit);
 
   return data?.map((p) => p.nombre) ?? [];

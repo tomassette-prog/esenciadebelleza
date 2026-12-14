@@ -46,8 +46,10 @@ async function resolverEnlacesProducto(html: string): Promise<string> {
   for (const nombre of [...new Set(marcadores)]) {
     const limpio = nombre.replace(/\s*\(pack\)\s*$/i, "").trim();
     // Búsqueda progresiva: nombre completo → primeras 3 palabras → 2 palabras
+    const palabras = limpio.split(/\s+/);
+    const terminos = [...new Set([limpio, palabras.slice(0, 3).join(" "), palabras.slice(0, 2).join(" ")])];
     let encontrado: { categoria: string; subcategoria: string | null; slug: string } | null = null;
-    for (const termino of [limpio, ...[[3, 2].map((n) => limpio.split(/\s+/).slice(0, n).join(" "))][0]]) {
+    for (const termino of terminos) {
       const { data } = await supa
         .from("productos_padre")
         .select("categoria, subcategoria, slug")
