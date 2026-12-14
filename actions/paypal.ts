@@ -7,6 +7,26 @@ import { validarYCalcular } from "@/lib/validar-pedido";
 import { getSessionFromCookie } from "@/lib/supabase/session-helper";
 import type { LineaCarrito, LineaPack } from "@/context/CarritoContext";
 
+// Intención de pago congelada en el clic (staging en paypal_intents). Contiene
+// todo lo necesario para materializar el pedido al capturar, con los importes
+// ya validados contra la BD en ese momento.
+interface PayloadIntentPaypal {
+  usuarioId:   string | null;
+  subtotal:    number;
+  descuento:   number;
+  cuponId:     string | null;
+  gastosEnvio: number;
+  total:       number;
+  tipoPrecio:  "b2c" | "b2b";
+  datosEnvio: {
+    email: string; nombre: string; apellidos: string; telefono: string;
+    direccion: string; ciudad: string; provincia: string; codigo_postal: string;
+    notas: string;
+  };
+  lineas: LineaCarrito[];
+  packs: LineaPack[];
+}
+
 const PAYPAL_BASE = "https://api-m.paypal.com"; // live
 
 async function getPaypalToken(): Promise<string> {
@@ -135,23 +155,21 @@ export async function crearOrdenPaypal(
       return { orderId: null, gastoEnvio, error: order.message ?? "Error al crear el pago con PayPal" };
     }
 
-    // Guardar pedido pendiente en Supabase
+    // Guardar SOLO la intención de pago (staging en paypal_intents). El pedido
+    // en `pedidos` se materializa al capturar: un checkout abandonado nunca
+    // aparece como pedido ni retiene stock, y los importes congelados aquí
+    // coinciden siempre con lo que cobra PayPal.
     const supabase = createAdminClient();
-    const { data: pedido, error: pedidoErr } = await supabase.from("pedidos").insert({
-      usuario_id:       sessionUser?.id ?? null,
-      estado:           "pendiente",
-      subtotal:         totalProductos,
-      descuento:        descuentoCupon,
-      gastos_envio:     gastoEnvio,
-      total:            totalFinal,
-      tipo_precio:      tipoPrecio,
-      metodo_pago:      "paypal",
-      stripe_payment_id: order.id,   // reutilizamos como payment_ref
-      email_cliente:    datosEnvio.email,
-      notas:            datosEnvio.notas ?? "",
-      cupon_id:         cuponId,
-      descuento_cupon:  descuentoCupon,
-      direccion_envio: {
+    const payload: PayloadIntentPaypal = {
+      usuarioId:   sessionUser?.id ?? null,
+      subtotal:    totalProductos,
+      descuento:   descuentoCupon,
+      cuponId,
+      gastosEnvio: gastoEnvio,
+      total:       totalFinal,
+      tipoPrecio,
+      datosEnvio: {
+        email:         datosEnvio.email,
         nombre:        datosEnvio.nombre,
         apellidos:     datosEnvio.apellidos,
         telefono:      datosEnvio.telefono,
@@ -159,44 +177,26 @@ export async function crearOrdenPaypal(
         ciudad:        datosEnvio.ciudad,
         provincia:     datosEnvio.provincia,
         codigo_postal: datosEnvio.codigo_postal,
+        notas:         datosEnvio.notas ?? "",
       },
-    }).select("id").single();
+      lineas,
+      packs,
+    };
+    const { error: intentErr } = await supabase
+      .from("paypal_intents")
+      .insert({ order_id: order.id, payload });
 
-    if (pedidoErr || !pedido) {
-      console.error("[PayPal] Error guardando pedido:", pedidoErr);
-      // NUNCA enviar al cliente a pagar sin pedido persistido
+    if (intentErr) {
+      console.error("[PayPal] Error guardando la intención de pago:", intentErr);
+      // NUNCA enviar al cliente a pagar sin intención persistida
       return { orderId: null, gastoEnvio, error: "No se pudo crear el pedido. Inténtalo de nuevo." };
     }
 
-    const { error: errLineasPaypal } = await supabase.from("pedidos_lineas").insert([
-      ...lineas.map((l) => ({
-        pedido_id:        pedido.id,
-        variacion_id:     l.variacion_id,
-        sku:              l.sku,
-        nombre_producto:  l.nombre,
-        nombre_variacion: l.nombre_variacion,
-        cantidad:         l.cantidad,
-        precio_unitario:  l.precio,
-        subtotal:         l.precio * l.cantidad,
-      })),
-      // Packs de regalo: una linea por pack completo
-      ...packs.map((p) => ({
-        pedido_id:        pedido.id,
-        variacion_id:     (p.items?.[0]?.variacion_id) || null,
-        sku:              `PACK-${p.pack_id.slice(0, 8)}`,
-        nombre_producto:  p.nombre,
-        nombre_variacion: "Pack de regalo",
-        imagen_url:       p.imagen_url ?? null,
-        cantidad:         p.cantidad,
-        precio_unitario:  p.precio,
-        subtotal:         p.precio * p.cantidad,
-      })),
-    ]);
-    if (errLineasPaypal) {
-      console.error("[paypal] Error guardando líneas:", errLineasPaypal);
-      await supabase.from("pedidos").delete().eq("id", pedido.id);
-      return { orderId: null, gastoEnvio, error: "No se pudieron guardar los productos. Es posible que el stock se haya agotado." };
-    }
+    // Purga de intenciones caducadas (una orden de PayPal no vive más de unas horas)
+    await supabase
+      .from("paypal_intents")
+      .delete()
+      .lt("created_at", new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString());
 
     // Devolver el order.id para que el SDK de PayPal lo gestione en el frontend
     const approveLink = order.links?.find((l: { rel: string; href: string }) => l.rel === "payer-action")?.href;
@@ -208,11 +208,113 @@ export async function crearOrdenPaypal(
   }
 }
 
+// ── Materializar el pedido desde la intención (solo con pago aprobado) ────────
+async function materializarPedidoPaypal(
+  orderId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const supabase = createAdminClient();
+
+  const { data: intent } = await supabase
+    .from("paypal_intents")
+    .select("payload")
+    .eq("order_id", orderId)
+    .maybeSingle();
+
+  // ¿Ya materializado? (recarga de la confirmación o reintento)
+  const { data: existente } = await supabase
+    .from("pedidos")
+    .select("id")
+    .eq("stripe_payment_id", orderId)
+    .maybeSingle();
+  if (existente) return { ok: true };
+
+  // Sin intención no hay nada que cobrar: nunca capturar sin pedido persistido
+  if (!intent) return { ok: false, error: "No se pudo recuperar el pedido. Contacta con la tienda." };
+
+  const p = intent.payload as unknown as PayloadIntentPaypal;
+
+  const { data: pedido, error: pedidoErr } = await supabase.from("pedidos").insert({
+    usuario_id:        p.usuarioId,
+    estado:            "pendiente",
+    subtotal:          p.subtotal,
+    descuento:         p.descuento,
+    gastos_envio:      p.gastosEnvio,
+    total:             p.total,
+    tipo_precio:       p.tipoPrecio,
+    metodo_pago:       "paypal",
+    stripe_payment_id: orderId,   // reutilizamos como payment_ref
+    email_cliente:     p.datosEnvio.email,
+    notas:             p.datosEnvio.notas ?? "",
+    cupon_id:          p.cuponId,
+    descuento_cupon:   p.descuento,
+    direccion_envio: {
+      nombre:        p.datosEnvio.nombre,
+      apellidos:     p.datosEnvio.apellidos,
+      telefono:      p.datosEnvio.telefono,
+      direccion:     p.datosEnvio.direccion,
+      ciudad:        p.datosEnvio.ciudad,
+      provincia:     p.datosEnvio.provincia,
+      codigo_postal: p.datosEnvio.codigo_postal,
+    },
+  }).select("id").single();
+
+  if (pedidoErr || !pedido) {
+    // Carrera benigna: otro flujo lo materializó al mismo tiempo
+    const { data: relectura } = await supabase
+      .from("pedidos")
+      .select("id")
+      .eq("stripe_payment_id", orderId)
+      .maybeSingle();
+    if (relectura) return { ok: true };
+    console.error("[PayPal] Error guardando pedido:", pedidoErr);
+    return { ok: false, error: "No se pudo crear el pedido. Inténtalo de nuevo." };
+  }
+
+  const { error: errLineas } = await supabase.from("pedidos_lineas").insert([
+    ...p.lineas.map((l) => ({
+      pedido_id:        pedido.id,
+      variacion_id:     l.variacion_id,
+      sku:              l.sku,
+      nombre_producto:  l.nombre,
+      nombre_variacion: l.nombre_variacion,
+      cantidad:         l.cantidad,
+      precio_unitario:  l.precio,
+      subtotal:         l.precio * l.cantidad,
+    })),
+    // Packs de regalo: una linea por pack completo
+    ...p.packs.map((pk) => ({
+      pedido_id:        pedido.id,
+      variacion_id:     (pk.items?.[0]?.variacion_id) || null,
+      sku:              `PACK-${pk.pack_id.slice(0, 8)}`,
+      nombre_producto:  pk.nombre,
+      nombre_variacion: "Pack de regalo",
+      imagen_url:       pk.imagen_url ?? null,
+      cantidad:         pk.cantidad,
+      precio_unitario:  pk.precio,
+      subtotal:         pk.precio * pk.cantidad,
+    })),
+  ]);
+  if (errLineas) {
+    console.error("[PayPal] Error guardando líneas:", errLineas);
+    await supabase.from("pedidos").delete().eq("id", pedido.id);
+    return { ok: false, error: "No se pudieron guardar los productos. Es posible que el stock se haya agotado." };
+  }
+
+  // Materializado en pedidos/pedidos_lineas: la intención ya sobra
+  await supabase.from("paypal_intents").delete().eq("order_id", orderId);
+  return { ok: true };
+}
+
 // ── Capturar pago (webhook/confirmación) ─────────────────────────────────────
 export async function capturarPagoPaypal(
   orderId: string
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    // El clic solo guardó la intención de pago; el pedido se materializa aquí,
+    // ANTES de cobrar (nunca se cobra sin pedido persistido).
+    const prep = await materializarPedidoPaypal(orderId);
+    if (!prep.ok) return prep;
+
     const token = await getPaypalToken();
     const res = await fetch(`${PAYPAL_BASE}/v2/checkout/orders/${orderId}/capture`, {
       method: "POST",

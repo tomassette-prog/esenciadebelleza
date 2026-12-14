@@ -23,6 +23,7 @@
 - `config_tienda` — clave/valor: envio_gratis_desde, envio_coste, precio_multiplicador_b2c/b2b
 - `marcas` — tiene `logo_url` pero NO tiene columna `descripcion`
 - `categorias`, `pedidos`, `resenas`, `posts`, `profesionales`
+- `paypal_intents` — staging del checkout de PayPal: guarda la intención de pago en el clic; el pedido se materializa en `pedidos` al capturar
 
 ## Patrones de código importantes
 - `createClient()` = cliente anon SSR (no puede leer sesión browser sin fix manual)
