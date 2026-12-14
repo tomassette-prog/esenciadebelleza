@@ -20,4 +20,4 @@ jobs:
         run: |
           curl -fsS --max-time 300 \
             -H "Authorization: Bearer ${{ secrets.BLOG_TRIGGER_SECRET }}" \
-            "https://esenciadebelleza.es/api/cron/blog-diario"
+            "https://esenciadebelleza.es/api/cron/blog-diario${{ github.event_name == 'workflow_dispatch' && '?forzar=1' || '' }}"

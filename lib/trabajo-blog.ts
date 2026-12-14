@@ -77,6 +77,7 @@ async function resolverEnlacesProducto(html: string): Promise<string> {
 }
 
 // ── Presupuesto: 3 posts/semana con separación mínima ────────────────────────
+// Se salta solo con omitirPresupuesto (tandas deliberadas o pruebas con ?forzar=1)
 async function presupuestoCubierto(supa: ReturnType<typeof adminClient>): Promise<string | null> {
   const desde = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const { count } = await supa
@@ -100,11 +101,11 @@ async function presupuestoCubierto(supa: ReturnType<typeof adminClient>): Promis
 
 // ── Generación de un post completo (texto ∥ portada en paralelo) ─────────────
 export async function ejecutarTrabajoBlog(
-  opciones?: { presupuestoSemanal?: boolean }
+  opciones?: { omitirPresupuesto?: boolean }
 ): Promise<ResultadoBlog> {
   const supa = adminClient();
 
-  if (opciones?.presupuestoSemanal) {
+  if (!opciones?.omitirPresupuesto) {
     const motivo = await presupuestoCubierto(supa);
     if (motivo) return { ok: true, generados: 0, motivo };
   }

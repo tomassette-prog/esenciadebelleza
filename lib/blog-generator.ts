@@ -395,7 +395,7 @@ export async function generarPortadaConGemini(keyword: string): Promise<Buffer |
       {
         method: "POST",
         headers: { "Content-Type": "application/json", Referer: "https://esenciadebelleza.es" },
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(25_000),
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:2" } },
@@ -411,17 +411,14 @@ export async function generarPortadaConGemini(keyword: string): Promise<Buffer |
     return Buffer.from(part.inlineData.data, "base64");
   };
 
+  // Un solo intento y con tope corto: la portada es opcional y jamás debe
+  // consumir el presupuesto de 60s de la función — si falla, el post se
+  // publica igualmente sin portada
   try {
     return await call();
   } catch (e) {
-    console.warn("[blog] Portada falló, un reintento:", (e as Error).message);
-    await new Promise((r) => setTimeout(r, 4_000));
-    try {
-      return await call();
-    } catch (e2) {
-      console.warn("[blog] Portada descartada:", (e2 as Error).message);
-      return null;
-    }
+    console.warn("[blog] Portada descartada:", (e as Error).message);
+    return null;
   }
 }
 

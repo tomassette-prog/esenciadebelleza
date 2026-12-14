@@ -18,22 +18,14 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const postsSolicitados = Math.min(
-    Math.max(Number(new URL(req.url).searchParams.get("posts") ?? 1) || 1, 1),
-    3
-  );
+  // Un post por invocación: en serie no caben dos generaciones en los 60s del
+  // plan Hobby (el presupuesto de 3/semana lo reparte el workflow con 3 runs).
+  // ?forzar=1 salta el presupuesto para tandas deliberadas o pruebas.
+  const forzar = new URL(req.url).searchParams.get("forzar") === "1";
 
-  const resultados = [];
-  for (let i = 0; i < postsSolicitados; i++) {
-    const r = await ejecutarTrabajoBlog();
-    resultados.push(r);
-    if (!r.ok) break;
-  }
-
-  const generados = resultados.flatMap((r) => r.posts ?? []);
-  const fallo = resultados.find((r) => !r.ok);
+  const r = await ejecutarTrabajoBlog({ omitirPresupuesto: forzar });
   return NextResponse.json(
-    { ok: !fallo, posts: generados, detalle: resultados.map((r) => r.motivo).filter(Boolean) },
-    { status: fallo && !generados.length ? 500 : 200 }
+    { ok: r.ok, posts: r.posts ?? [], motivo: r.motivo ?? null },
+    { status: r.ok ? 200 : 500 }
   );
 }
