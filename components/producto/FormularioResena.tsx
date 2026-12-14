@@ -10,22 +10,13 @@ interface Props {
 
 const ESTRELLAS = [1, 2, 3, 4, 5] as const;
 
-export function FormularioResena({ productoId, user }: Props) {
+export function FormularioResena({ productoId }: Props) {
   const formRef = useRef<HTMLFormElement>(null);
   const [valoracion, setValoracion] = useState(0);
   const [hover, setHover] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [enviado, setEnviado] = useState(false);
   const [isPending, startTransition] = useTransition();
-
-  if (!user) {
-    return (
-      <p className="text-sm text-neutral-500 italic">
-        <a href="/login" className="text-amber-700 hover:underline">Inicia sesión</a>{" "}
-        para dejar una reseña.
-      </p>
-    );
-  }
 
   if (enviado) {
     return (
@@ -124,6 +115,9 @@ export function FormularioResena({ productoId, user }: Props) {
           className="w-full rounded border border-neutral-300 px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-amber-400 resize-none"
         />
       </div>
+
+      {/* Honeypot antispam: los bots rellenan este campo oculto */}
+      <input type="text" name="web" tabIndex={-1} autoComplete="off" className="hidden" aria-hidden="true" />
 
       {error && (
         <p className="text-xs text-red-600">{error}</p>

@@ -5,7 +5,7 @@ interface Props {
   aggregate: ResenaAggregate | null;
 }
 
-function Estrellas({ valor, max = 5 }: { valor: number; max?: number }) {
+export function Estrellas({ valor, max = 5 }: { valor: number; max?: number }) {
   return (
     <span aria-label={`${valor} de ${max} estrellas`} className="flex gap-0.5">
       {Array.from({ length: max }, (_, i) => (

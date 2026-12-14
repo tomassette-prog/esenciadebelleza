@@ -15,6 +15,7 @@ import {
   formatPrice,
 } from "@/lib/seo";
 import { getResenas, getResenaAggregate } from "@/actions/resenas";
+import { Estrellas } from "@/components/producto/ListaResenas";
 import { AnadirAlCarritoBtn } from "@/components/producto/AnadirAlCarritoBtn";
 import { AvisoReposicionBtn } from "@/components/producto/AvisoReposicionBtn";
 import { FormularioResena } from "@/components/producto/FormularioResena";
@@ -239,6 +240,20 @@ export default async function ProductoPage({ params, searchParams }: PageProps) 
               )}
             </h1>
 
+            {/* Resumen de opiniones — atajo a la sección de reseñas */}
+            {aggregate && aggregate.total_resenas > 0 && (
+              <a
+                href="#resenas"
+                className="inline-flex items-center gap-2 text-sm text-neutral-600 hover:text-neutral-900 transition-colors -mt-3"
+              >
+                <Estrellas valor={aggregate.valoracion_media} />
+                <span className="font-medium text-neutral-900">{aggregate.valoracion_media.toFixed(1)}</span>
+                <span className="underline">
+                  {aggregate.total_resenas} opinión{aggregate.total_resenas !== 1 ? "es" : ""}
+                </span>
+              </a>
+            )}
+
             {/* Precio */}
             {variacionActiva && (
               <div className="flex flex-col gap-1">
@@ -405,7 +420,7 @@ export default async function ProductoPage({ params, searchParams }: PageProps) 
         </div>
 
         {/* ── Reseñas ── */}
-        <section className="mt-16 border-t border-neutral-100 pt-12">
+        <section id="resenas" className="mt-16 border-t border-neutral-100 pt-12 scroll-mt-20">
           <h2
             className="text-2xl font-light text-neutral-900 mb-8"
             style={{ fontFamily: "var(--font-cormorant)" }}

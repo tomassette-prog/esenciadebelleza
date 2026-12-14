@@ -7,9 +7,11 @@ import type { Resena, ResenaAggregate } from "@/types/producto";
 
 // ─── Crear reseña (usuario autenticado) ──────────────────────────────────────
 export async function crearResena(formData: FormData) {
+  // Honeypot antispam: los bots rellenan el campo oculto "web"
+  if (formData.get("web")) return { ok: true };
+
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { error: "Debes iniciar sesión para dejar una reseña." };
 
   const producto_id  = formData.get("producto_id")  as string;
   const autor_nombre = formData.get("autor_nombre")  as string;
@@ -21,19 +23,24 @@ export async function crearResena(formData: FormData) {
     return { error: "Datos incompletos. Revisa el formulario." };
   }
 
-  // Comprobar que el usuario no haya reseñado ya este producto
-  const { data: existente } = await supabase
-    .from("resenas")
-    .select("id")
-    .eq("producto_id", producto_id)
-    .eq("user_id", user.id)
-    .maybeSingle();
+  if (user) {
+    // Comprobar que el usuario no haya reseñado ya este producto
+    const { data: existente } = await supabase
+      .from("resenas")
+      .select("id")
+      .eq("producto_id", producto_id)
+      .eq("user_id", user.id)
+      .maybeSingle();
 
-  if (existente) return { error: "Ya has dejado una reseña para este producto." };
+    if (existente) return { error: "Ya has dejado una reseña para este producto." };
+  }
 
-  const { error } = await supabase.from("resenas").insert({
+  // Invitados sin sesión: se guardan con service_role (la RLS no admite
+  // escritura anónima). Todas las reseñas pasan por moderación igualmente.
+  const db = user ? supabase : createAdminClient();
+  const { error } = await db.from("resenas").insert({
     producto_id,
-    user_id: user.id,
+    user_id: user?.id ?? null,
     autor_nombre: autor_nombre.slice(0, 80),
     valoracion,
     titulo: titulo?.slice(0, 120),
