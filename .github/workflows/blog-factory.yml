@@ -1,0 +1,23 @@
+# Fábrica de blog: 3 posts/semana (lunes, miércoles y viernes)
+#
+# El plan Hobby de Vercel permite 2 crons, y los 2 slots ya están ocupados
+# (sync-precios y migrar-imagenes). Por eso la fábrica se dispara desde
+# GitHub Actions contra /api/cron/blog-diario, que genera y publica un post
+# con portada. El secreto BLOG_TRIGGER_SECRET está en los secretos del repo.
+
+name: Blog factory (3/semana)
+
+on:
+  schedule:
+    - cron: "0 5 * * 1,3,5" # 05:00 UTC lunes, miércoles y viernes
+  workflow_dispatch: {}
+
+jobs:
+  generar-post:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generar y publicar un post del blog
+        run: |
+          curl -fsS --max-time 300 \
+            -H "Authorization: Bearer ${{ secrets.BLOG_TRIGGER_SECRET }}" \
+            "https://esenciadebelleza.es/api/cron/blog-diario"

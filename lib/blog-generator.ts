@@ -371,6 +371,60 @@ function limpiarHtml(html: string): string {
     .trim();
 }
 
+// ─── 4. Portada con Gemini (imagen editorial 3:2) ────────────────────────────
+
+/**
+ * Genera la portada editorial del post (mismo estilo que las existentes:
+ * fotografía realista, luz natural, tonos neutros, espacio negativo).
+ * Devuelve null si falla — el post se publica igualmente sin portada.
+ */
+export async function generarPortadaConGemini(keyword: string): Promise<Buffer | null> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return null;
+  const modelo = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+
+  const prompt =
+    "Photorealistic editorial lifestyle beauty photo for a Spanish professional haircare and cosmetics store blog. " +
+    "Warm natural window light, neutral beige and white palette, fresh elegant mood, generous negative space " +
+    "for a title overlay, professional beauty magazine cover style, no text, no watermark, no logos. " +
+    `Concept of the article: ${keyword}.`;
+
+  const call = async () => {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Referer: "https://esenciadebelleza.es" },
+        signal: AbortSignal.timeout(45_000),
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: prompt }] }],
+          generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "3:2" } },
+        }),
+      }
+    );
+    if (!res.ok) throw new Error(`Gemini image ${res.status}`);
+    const data = await res.json();
+    const part = (data.candidates?.[0]?.content?.parts ?? []).find(
+      (p: { inlineData?: { data?: string } }) => p.inlineData?.data
+    );
+    if (!part) throw new Error("sin imagen en la respuesta");
+    return Buffer.from(part.inlineData.data, "base64");
+  };
+
+  try {
+    return await call();
+  } catch (e) {
+    console.warn("[blog] Portada falló, un reintento:", (e as Error).message);
+    await new Promise((r) => setTimeout(r, 4_000));
+    try {
+      return await call();
+    } catch (e2) {
+      console.warn("[blog] Portada descartada:", (e2 as Error).message);
+      return null;
+    }
+  }
+}
+
 /**
  * Obtiene productos relacionados con una keyword para enlazar en el post.
  */

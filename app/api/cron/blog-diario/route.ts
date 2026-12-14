@@ -1,136 +1,39 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
-import {
-  generarKeywordsCandidatas,
-  seleccionarKeyword,
-  generarPostConGemini,
-  obtenerProductosRelacionados,
-} from "@/lib/blog-generator";
+import { ejecutarTrabajoBlog } from "@/lib/trabajo-blog";
 
 export const maxDuration = 240;
 
-const CRON_SECRET = process.env.CRON_SECRET;
-
-function adminClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  );
-}
+// Dos formas de disparar: el CRON_SECRET de Vercel o el BLOG_TRIGGER_SECRET
+// que usa el workflow de GitHub Actions (plan Hobby: 2 crons como máximo, así
+// la fábrica se programa desde Actions sin ocupar un slot de cron).
+const SECRET_VERCEL = process.env.CRON_SECRET;
+const SECRET_ACTIONS = process.env.BLOG_TRIGGER_SECRET;
 
 export async function GET(req: NextRequest) {
-  // Verificar autenticación
   const auth = req.headers.get("authorization");
-  if (!CRON_SECRET || auth !== `Bearer ${CRON_SECRET}`) {
+  const autorizado =
+    (SECRET_VERCEL && auth === `Bearer ${SECRET_VERCEL}`) ||
+    (SECRET_ACTIONS && auth === `Bearer ${SECRET_ACTIONS}`);
+  if (!autorizado) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const supa = adminClient();
+  const postsSolicitados = Math.min(
+    Math.max(Number(new URL(req.url).searchParams.get("posts") ?? 1) || 1, 1),
+    3
+  );
 
-  try {
-    // 1. Generar keywords candidatas (comunes a los posts de la tanda)
-    console.log("[blog-diario] Generando keywords...");
-    const candidates = await generarKeywordsCandidatas();
-    console.log(`[blog-diario] ${candidates.length} keywords candidatas`);
-
-    // Generar los posts del día; seleccionarKeyword evita repetir keywords recientes.
-    // Se generan EN PARALELO y se guarda cada uno en cuanto termina: en serie no
-    // caben dos generaciones largas de Gemini en el tiempo máximo de la función
-    // y un corte a mitad de tanda perdería los posts ya terminados.
-    const POSTS_POR_DIA = 2;
-    const guardados: unknown[] = [];
-
-    // La elección de keyword es solo lectura y rápida: se hace en serie para no
-    // repetir keyword dentro de la tanda (en paralelo ambas verían la misma lista)
-    const elegidas: string[] = [];
-    const seleccionadas: Awaited<ReturnType<typeof seleccionarKeyword>>[] = [];
-    for (let i = 0; i < POSTS_POR_DIA; i++) {
-      const keyword = await seleccionarKeyword(candidates, elegidas);
-      elegidas.push(keyword.keyword);
-      seleccionadas.push(keyword);
-    }
-
-    const trabajos = seleccionadas.map(async (keyword, i) => {
-      console.log(`[blog-diario] Post ${i + 1}/${POSTS_POR_DIA} — keyword "${keyword.keyword}" (${keyword.tipo})`);
-
-      const productos = await obtenerProductosRelacionados(keyword.keyword);
-      const productosContexto = [
-        ...new Set([...productos, ...keyword.productos_relacionados]),
-      ].slice(0, 8);
-
-      const post = await generarPostConGemini(keyword, productosContexto);
-      console.log(`[blog-diario] Post generado: "${post.titulo}"`);
-
-      // keywords guarda también la keyword de origen para que seleccionarKeyword
-      // la descarte en próximas tandas (el resto lo elige Gemini)
-      const keywords = [keyword.keyword, post.keywords].filter(Boolean).join(", ");
-
-      // Slug único: si Gemini reutiliza el slug de un post antiguo (colisión con
-      // la restricción UNIQUE), se reintenta con sufijo en vez de perder el post
-      let slug = post.slug;
-      let saved: { id: string; titulo: string; slug: string } | null = null;
-      let errorMsg = "";
-      for (let intentoSlug = 0; intentoSlug < 3 && !saved; intentoSlug++) {
-        const { data, error } = await supa
-          .from("posts")
-          .insert({
-            titulo: post.titulo,
-            slug,
-            resumen: post.resumen,
-            contenido_html: post.contenido_html,
-            seo_title: post.seo_title,
-            seo_description: post.seo_description,
-            keywords,
-            publicado: false, // Borrador — el admin revisa y publica
-            autor: "Esencia de Belleza",
-          })
-          .select("id, titulo, slug")
-          .single();
-
-        if (!error) {
-          saved = data;
-        } else if (error.code === "23505") {
-          slug = `${post.slug}-${intentoSlug + 2}`;
-        } else {
-          errorMsg = error.message;
-          break;
-        }
-      }
-      if (!saved) {
-        throw new Error(`Error guardando post: ${errorMsg || "slug duplicado tras reintentos"}`);
-      }
-
-      console.log(`[blog-diario] Post guardado como borrador: ${saved.id}`);
-      const resultado = {
-        id: saved.id,
-        titulo: saved.titulo,
-        slug: saved.slug,
-        keyword: keyword.keyword,
-        tipo_keyword: keyword.tipo,
-        estado: "borrador",
-      };
-      guardados.push(resultado);
-      return resultado;
-    });
-
-    const resultados = await Promise.allSettled(trabajos);
-    const fallos = resultados
-      .filter((r): r is PromiseRejectedResult => r.status === "rejected")
-      .map((r) => String(r.reason));
-    if (fallos.length) {
-      console.error(`[blog-diario] ${fallos.length} post(s) fallaron:`, fallos);
-    }
-    if (guardados.length === 0) {
-      throw new Error(fallos[0] ?? "Ningún post generado");
-    }
-
-    return NextResponse.json({ ok: true, posts: guardados });
-  } catch (err) {
-    console.error("[blog-diario] Error:", err);
-    return NextResponse.json(
-      { ok: false, error: String(err) },
-      { status: 500 }
-    );
+  const resultados = [];
+  for (let i = 0; i < postsSolicitados; i++) {
+    const r = await ejecutarTrabajoBlog();
+    resultados.push(r);
+    if (!r.ok) break;
   }
+
+  const generados = resultados.flatMap((r) => r.posts ?? []);
+  const fallo = resultados.find((r) => !r.ok);
+  return NextResponse.json(
+    { ok: !fallo, posts: generados, detalle: resultados.map((r) => r.motivo).filter(Boolean) },
+    { status: fallo && !generados.length ? 500 : 200 }
+  );
 }
