@@ -723,6 +723,43 @@ export function CheckoutCliente({
                   </svg>
                 </div>
               </button>
+              {/* Desglose del contrareembolso: visible ANTES de elegirlo */}
+              <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5">
+                <p className="text-[11px] font-semibold text-amber-800">
+                  El contra reembolso tiene suplemento — desglose de lo que pagas al repartidor:
+                </p>
+                <dl className="mt-1.5 space-y-0.5 text-[11px] text-amber-800">
+                  <div className="flex justify-between gap-3">
+                    <dt>Productos</dt>
+                    <dd className="tabular-nums">{(totalPrecio - descuentoCupon).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}</dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt>Envío</dt>
+                    <dd className="tabular-nums">
+                      {(gastoEnvioConf || gastoEnvio) > 0
+                        ? (gastoEnvioConf || gastoEnvio).toLocaleString("es-ES", { style: "currency", currency: "EUR" })
+                        : "Gratis"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <dt>Suplemento contrareembolso</dt>
+                    <dd className="tabular-nums">{getSuplementoContrareembolso(totalPrecio).toFixed(2)} €</dd>
+                  </div>
+                  <div className="flex justify-between gap-3 border-t border-amber-300 pt-1 font-semibold">
+                    <dt>Total a pagar al repartidor</dt>
+                    <dd className="tabular-nums">
+                      {(totalPrecio - descuentoCupon + (gastoEnvioConf || gastoEnvio) + getSuplementoContrareembolso(totalPrecio)).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-1.5 text-[11px] text-amber-800">
+                  Con tarjeta, PayPal o Bizum pagarías{" "}
+                  <strong>
+                    {(totalPrecio - descuentoCupon + (gastoEnvioConf || gastoEnvio)).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
+                  </strong>{" "}
+                  — sin el suplemento de {getSuplementoContrareembolso(totalPrecio).toFixed(2)} €.
+                </p>
+              </div>
               <p className="text-[11px] text-neutral-400 mt-2 text-center">
                 Pagas en efectivo al repartidor cuando recibas tu pedido
               </p>
