@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { calcularGastoEnvio } from "@/lib/envio";
 import { validarYCalcular } from "@/lib/validar-pedido";
 import { getSessionFromCookie } from "@/lib/supabase/session-helper";
+import { MAX_UNIDADES_POR_PRODUCTO, mensajeMaxUnidades } from "@/lib/limites";
 
 export async function POST(req: NextRequest) {
   try {
@@ -14,11 +15,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Carrito vacío" }, { status: 400 });
     }
 
-    // Validar cantidades (máx 9 unidades por producto)
-    const MAX_UNIDADES = 9;
+    // Validar cantidades (máx por producto: ver lib/limites.ts)
     for (const l of lineas as { nombre: string; cantidad: number }[]) {
-      if (l.cantidad > MAX_UNIDADES) {
-        return NextResponse.json({ error: `"${l.nombre}" tiene ${l.cantidad} unidades. El máximo es ${MAX_UNIDADES}. Para pedidos grandes, contacta con la tienda.` }, { status: 400 });
+      if (l.cantidad > MAX_UNIDADES_POR_PRODUCTO) {
+        return NextResponse.json({ error: mensajeMaxUnidades(l.nombre, l.cantidad) }, { status: 400 });
       }
     }
 

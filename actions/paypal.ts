@@ -6,6 +6,7 @@ import { calcularGastoEnvio } from "@/lib/envio";
 import { validarYCalcular } from "@/lib/validar-pedido";
 import { getSessionFromCookie } from "@/lib/supabase/session-helper";
 import type { LineaCarrito, LineaPack } from "@/context/CarritoContext";
+import { MAX_UNIDADES_POR_PRODUCTO, mensajeMaxUnidades } from "@/lib/limites";
 
 // Intención de pago congelada en el clic (staging en paypal_intents). Contiene
 // todo lo necesario para materializar el pedido al capturar, con los importes
@@ -62,9 +63,8 @@ export async function crearOrdenPaypal(
 ): Promise<{ orderId: string | null; gastoEnvio: number; error: string | null }> {
   if (!lineas.length && !packs.length) return { orderId: null, gastoEnvio: 0, error: "El carrito está vacío" };
 
-  const MAX_UNIDADES = 9;
   for (const l of lineas) {
-    if (l.cantidad > MAX_UNIDADES) return { orderId: null, gastoEnvio: 0, error: `"${l.nombre}" tiene ${l.cantidad} unidades. El máximo es ${MAX_UNIDADES}. Para pedidos grandes, contacta con la tienda.` };
+    if (l.cantidad > MAX_UNIDADES_POR_PRODUCTO) return { orderId: null, gastoEnvio: 0, error: mensajeMaxUnidades(l.nombre, l.cantidad) };
   }
 
   // Deteccion temprana de sesion y tipo de precio (JWT verificado)

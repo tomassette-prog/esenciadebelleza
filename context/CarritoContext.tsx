@@ -10,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { MAX_UNIDADES_POR_PRODUCTO } from "@/lib/limites";
+
 // ── Tipos ─────────────────────────────────────────────────────────────────────
 export interface LineaCarrito {
   variacion_id: string;
@@ -59,16 +61,20 @@ type AccionCarrito =
 function reducer(state: EstadoCarrito, accion: AccionCarrito): EstadoCarrito {
   switch (accion.type) {
     case "HIDRATAR":
-      return { ...state, lineas: accion.payload, packs: accion.packs ?? [] };
+      return {
+        ...state,
+        lineas: accion.payload.map((l) => ({ ...l, cantidad: Math.min(l.cantidad, MAX_UNIDADES_POR_PRODUCTO) })),
+        packs: accion.packs ?? [],
+      };
 
     case "AGREGAR": {
       const { cantidad = 1, ...item } = accion.payload;
       const idx = state.lineas.findIndex((l) => l.variacion_id === item.variacion_id);
       const lineas = idx >= 0
         ? state.lineas.map((l, i) =>
-            i === idx ? { ...l, cantidad: Math.min(l.cantidad + cantidad, 9) } : l
+            i === idx ? { ...l, cantidad: Math.min(l.cantidad + cantidad, MAX_UNIDADES_POR_PRODUCTO) } : l
           )
-        : [...state.lineas, { ...item, cantidad: Math.min(cantidad, 9) }];
+        : [...state.lineas, { ...item, cantidad: Math.min(cantidad, MAX_UNIDADES_POR_PRODUCTO) }];
       return { ...state, lineas, abierto: true };
     }
 
@@ -81,7 +87,7 @@ function reducer(state: EstadoCarrito, accion: AccionCarrito): EstadoCarrito {
       return {
         ...state,
         lineas: state.lineas.map((l) =>
-          l.variacion_id === accion.variacion_id ? { ...l, cantidad: Math.min(accion.cantidad, 9) } : l
+          l.variacion_id === accion.variacion_id ? { ...l, cantidad: Math.min(accion.cantidad, MAX_UNIDADES_POR_PRODUCTO) } : l
         ),
       };
     }

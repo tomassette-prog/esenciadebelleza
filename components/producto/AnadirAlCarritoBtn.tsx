@@ -1,6 +1,7 @@
 "use client";
 
 import { useCarrito } from "@/context/CarritoContext";
+import { MAX_UNIDADES_POR_PRODUCTO, WHATSAPP_URL } from "@/lib/limites";
 import { trackEventoMeta, trackEventoGA } from "@/components/layout/MetaPixel";
 
 interface Props {
@@ -51,8 +52,21 @@ export function AnadirAlCarritoBtn({
   }
 
   return (
-    <button onClick={handleClick} className="btn-primary w-full py-4 text-base">
-      Añadir al carrito
-    </button>
+    <div>
+      <button onClick={handleClick} className="btn-primary w-full py-4 text-base">
+        Añadir al carrito
+      </button>
+      <p className="text-[11px] text-neutral-400 mt-2 text-center">
+        Máximo {MAX_UNIDADES_POR_PRODUCTO} unidades por producto ·{" "}
+        <a
+          href={`${WHATSAPP_URL}?text=${encodeURIComponent(`Hola, necesito más cantidad de ${nombre}`)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline hover:text-neutral-600"
+        >
+          ¿Necesitas más? Escríbenos por WhatsApp
+        </a>
+      </p>
+    </div>
   );
 }

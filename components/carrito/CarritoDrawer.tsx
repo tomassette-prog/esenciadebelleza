@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCarrito } from "@/context/CarritoContext";
 import { ENVIO_GRATIS_DESDE } from "@/lib/envio";
+import { MAX_UNIDADES_POR_PRODUCTO, WHATSAPP_URL } from "@/lib/limites";
 
 export function CarritoDrawer() {
   const { lineas, packs, abierto, totalPrecio, totalUnidades, quitar, cambiarCantidad, quitarPack, cambiarCantidadPack, cerrarDrawer } =
@@ -124,6 +125,19 @@ export function CarritoDrawer() {
                     {linea.nombre_variacion && linea.nombre_variacion !== "Unidad" && (
                       <p className="text-xs text-neutral-400 mt-0.5">{linea.nombre_variacion}</p>
                     )}
+                    {linea.cantidad >= MAX_UNIDADES_POR_PRODUCTO && (
+                      <p className="text-[11px] text-[#C4857A] mt-1.5">
+                        Máximo {MAX_UNIDADES_POR_PRODUCTO} uds por producto ·{" "}
+                        <a
+                          href={`${WHATSAPP_URL}?text=${encodeURIComponent(`Hola, necesito más cantidad de ${linea.nombre}`)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline"
+                        >
+                          ¿Necesitas más? Escríbenos por WhatsApp
+                        </a>
+                      </p>
+                    )}
 
                     <div className="flex items-center justify-between mt-3">
                       {/* Cantidad */}
@@ -140,7 +154,8 @@ export function CarritoDrawer() {
                         <span className="w-8 text-center text-sm tabular-nums">{linea.cantidad}</span>
                         <button
                           onClick={() => cambiarCantidad(linea.variacion_id, linea.cantidad + 1)}
-                          className="w-8 h-8 flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-50 transition-colors"
+                          disabled={linea.cantidad >= MAX_UNIDADES_POR_PRODUCTO}
+                          className="w-8 h-8 flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-50 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-neutral-400"
                           aria-label="Aumentar cantidad"
                         >
                           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

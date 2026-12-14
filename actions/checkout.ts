@@ -11,14 +11,13 @@ import { calcularDescuentoCupon, validarYCalcular } from "@/lib/validar-pedido";
 import { calcularGastoEnvio, getSuplementoContrareembolso } from "@/lib/envio";
 import { registrarUsoCupon } from "@/actions/cupones";
 import { enviarNotificacionPedido, enviarPendienteBizum, enviarConfirmacionCliente } from "@/lib/email";
-
-const MAX_UNIDADES_POR_PRODUCTO = 9;
+import { MAX_UNIDADES_POR_PRODUCTO, mensajeMaxUnidades } from "@/lib/limites";
 
 // ── Validar cantidades del carrito ────────────────────────────────────────────
 function validarCantidades(lineas: LineaCarrito[]): string | null {
   for (const l of lineas) {
     if (l.cantidad > MAX_UNIDADES_POR_PRODUCTO) {
-      return `"${l.nombre}" tiene ${l.cantidad} unidades. El máximo es ${MAX_UNIDADES_POR_PRODUCTO}. Para pedidos grandes, contacta con la tienda.`;
+      return mensajeMaxUnidades(l.nombre, l.cantidad);
     }
     if (l.cantidad <= 0) {
       return `"${l.nombre}" tiene cantidad inválida.`;
