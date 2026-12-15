@@ -94,11 +94,13 @@ async function procesar(item: { id: string; slug: string }): Promise<{ estado: "
           ? { estado: "generada", detalle: "" }
           : { estado: "omitida", detalle: data.motivo ?? "" };
       }
+      const motivo = data.motivo ?? JSON.stringify(data).slice(0, 120);
       if (res.status === 429 || res.status >= 500) {
+        if (intento === 3) return { estado: "fallo", detalle: `HTTP ${res.status}: ${motivo}` };
         await new Promise((r) => setTimeout(r, 5000 * intento));
         continue;
       }
-      return { estado: "fallo", detalle: `HTTP ${res.status}: ${data.motivo ?? JSON.stringify(data).slice(0, 120)}` };
+      return { estado: "fallo", detalle: `HTTP ${res.status}: ${motivo}` };
     } catch (e) {
       if (intento < 3) {
         await new Promise((r) => setTimeout(r, 5000 * intento));

@@ -140,10 +140,12 @@ export async function ejecutarTrabajoDescripcion(
   const html = await generarDescripcionConGemini(p);
   if (!html) return { ok: false, id, generada: false, motivo: "Gemini no devolvió una descripción válida" };
 
+  // El id de la fila cargada (uuid): el id recibido puede ser numérico (items
+  // "Encontrados por Google") y no sirve para filtrar la columna uuid.
   const { error: upErr } = await supa
     .from("productos_padre")
     .update({ descripcion_general: html })
-    .eq("id", id);
+    .eq("id", p.id);
   if (upErr) return { ok: false, id, generada: false, motivo: upErr.message };
 
   return { ok: true, id, generada: true };
