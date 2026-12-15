@@ -15,6 +15,7 @@
     "seo:batch": "ts-node --project tsconfig.scripts.json scripts/seo-batch.ts",
     "seo:batch:todos": "ts-node --project tsconfig.scripts.json scripts/seo-batch.ts --todos",
     "seo:ia": "ts-node --project tsconfig.scripts.json scripts/seo-ia-batch.ts",
+    "mc:descriptions": "ts-node --project tsconfig.scripts.json scripts/mc-descriptions-batch.ts",
     "upload:logos": "ts-node --project tsconfig.scripts.json scripts/upload-logos.ts",
     "migrate:imagenes": "ts-node --project tsconfig.scripts.json scripts/migrate-imagenes.ts",
     "merchant:fix": "ts-node --project tsconfig.scripts.json scripts/merchant-center-fix.ts",
