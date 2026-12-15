@@ -10,20 +10,16 @@
  *   npm run seo:ia                    ← catálogo completo
  *   npm run seo:ia -- --solo-vacios   ← solo productos sin texto_enriquecido_seo
  *
- * Requiere: NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en el entorno.
- * GEMINI_API_KEY se toma del entorno o de add-env-prod.js (fallback de desarrollo).
+ * Requiere: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY y
+ * GEMINI_API_KEY en el entorno (.env.local).
  */
 
 import { createClient } from "@supabase/supabase-js";
-import { readFileSync } from "fs";
-import { join } from "path";
 
 const SUPA_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://yjanobsfzcwpusynvlun.supabase.co";
-const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
-  || (readFileSync(join(__dirname, "..", "add-env-prod.js"), "utf8").match(/eyJ[A-Za-z0-9_\-\.]{150,}/)?.[0] ?? "");
+const SUPA_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 
-let geminiKey = process.env.GEMINI_API_KEY
-  || (readFileSync(join(__dirname, "..", "add-env-prod.js"), "utf8").match(/AQ\.[A-Za-z0-9_\-]{20,}/)?.[0] ?? "");
+const geminiKey = process.env.GEMINI_API_KEY ?? "";
 
 if (!SUPA_KEY || !geminiKey) {
   console.error("Faltan SUPABASE_SERVICE_ROLE_KEY o GEMINI_API_KEY");
