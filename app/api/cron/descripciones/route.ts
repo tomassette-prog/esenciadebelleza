@@ -21,10 +21,11 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json().catch(() => null);
   const id = typeof body?.id === "string" ? body.id : null;
-  if (!id) {
-    return NextResponse.json({ error: "Falta el id del producto" }, { status: 400 });
+  const slug = typeof body?.slug === "string" ? body.slug : null;
+  if (!id && !slug) {
+    return NextResponse.json({ error: "Falta el id o el slug del producto" }, { status: 400 });
   }
 
-  const r = await ejecutarTrabajoDescripcion(id);
+  const r = await ejecutarTrabajoDescripcion({ id, slug });
   return NextResponse.json(r, { status: r.ok ? 200 : 500 });
 }

@@ -43,27 +43,31 @@ if (!DRY_RUN && !TOKEN) {
 
 const CONCURRENCIA = 3;
 
-function cargarIds(ruta: string): string[] {
+function cargarIds(ruta: string): Array<{ id: string; slug: string }> {
   const lineas = readFileSync(ruta, "utf8").split(/\r?\n/).filter((l) => l.trim());
   const cabecera = lineas[0].split("\t").map((h) => h.trim().toLowerCase());
   const iId = cabecera.indexOf("id");
   const iDesc = cabecera.indexOf("descripción");
+  const iEnlace = cabecera.indexOf("enlace");
   if (iId < 0 || iDesc < 0) {
     console.error("El TSV no tiene columnas 'id' y 'descripción'. Cabecera:", cabecera.join(", "));
     process.exit(1);
   }
-  const ids: string[] = [];
+  const items: Array<{ id: string; slug: string }> = [];
   const vistos = new Set<string>();
   for (const linea of lineas.slice(1)) {
     const cols = linea.split("\t");
-    const id = cols[iId]?.trim() ?? "";
-    const desc = cols[iDesc]?.trim() ?? "";
-    if (id && desc.length < UMBRAL && !vistos.has(id)) {
-      vistos.add(id);
-      ids.push(id);
-    }
+    const id = (cols[iId] || "").trim();
+    const desc = (cols[iDesc] || "").trim();
+    if (!id || desc.length >= UMBRAL || vistos.has(id)) continue;
+    vistos.add(id);
+    // Los items "Encontrados por Google" llevan id numérico: el endpoint los
+    // resuelve por el slug de la URL del producto.
+    const enlace = (cols[iEnlace] || "").trim();
+    const slug = enlace ? enlace.split("?")[0].split("/").filter(Boolean).pop() ?? "" : "";
+    items.push({ id, slug });
   }
-  return ids;
+  return items;
 }
 
 interface RespuestaEndpoint {
@@ -73,7 +77,7 @@ interface RespuestaEndpoint {
   motivo?: string;
 }
 
-async function procesar(id: string): Promise<{ estado: "generada" | "omitida" | "fallo"; detalle: string }> {
+async function procesar(item: { id: string; slug: string }): Promise<{ estado: "generada" | "omitida" | "fallo"; detalle: string }> {
   for (let intento = 1; intento <= 3; intento++) {
     try {
       const res = await fetch(ENDPOINT, {
@@ -82,7 +86,7 @@ async function procesar(id: string): Promise<{ estado: "generada" | "omitida" | 
           "Content-Type": "application/json",
           "Authorization": `Bearer ${TOKEN}`,
         },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id: item.id, slug: item.slug }),
       });
       const data = (await res.json()) as RespuestaEndpoint;
       if (res.ok) {
@@ -113,11 +117,11 @@ async function main() {
   console.log(`Modo: ${DRY_RUN ? "dry-run (sin escritura)" : "escritura vía endpoint"} — umbral ${UMBRAL} caracteres`);
 
   const todos = cargarIds(CSV!);
-  const ids = todos.slice(DESDE, Number.isFinite(LIMITE) ? DESDE + LIMITE : undefined);
-  console.log(`Descripciones < ${UMBRAL} chars en el CSV: ${todos.length} — a procesar: ${ids.length}`);
+  const items = todos.slice(DESDE, Number.isFinite(LIMITE) ? DESDE + LIMITE : undefined);
+  console.log(`Descripciones < ${UMBRAL} chars en el CSV: ${todos.length} — a procesar: ${items.length}`);
 
   if (DRY_RUN) {
-    console.log(`Primeros ids: ${ids.slice(0, 10).join(", ")}${ids.length > 10 ? "…" : ""}`);
+    console.log(`Primeros: ${items.slice(0, 10).map((i) => i.slug || i.id).join(", ")}${items.length > 10 ? "…" : ""}`);
     return;
   }
 
@@ -126,18 +130,18 @@ async function main() {
   let fallos = 0;
   let hechos = 0;
 
-  const cola = [...ids];
+  const cola = [...items];
   await Promise.all(Array.from({ length: CONCURRENCIA }, async () => {
     while (cola.length > 0) {
-      const id = cola.shift();
-      if (!id) break;
-      const r = await procesar(id);
+      const item = cola.shift();
+      if (!item) break;
+      const r = await procesar(item);
       if (r.estado === "generada") generadas++;
       else if (r.estado === "omitida") omitidas++;
-      else { fallos++; console.error(`  ✗ ${id.slice(0, 8)}: ${r.detalle}`); }
+      else { fallos++; console.error(`  ✗ ${item.slug || item.id.slice(0, 8)}: ${r.detalle}`); }
       hechos++;
       if (hechos % 25 === 0) {
-        console.log(`  Progreso: ${hechos}/${ids.length} — generadas ${generadas}, omitidas ${omitidas}, fallos ${fallos}`);
+        console.log(`  Progreso: ${hechos}/${items.length} — generadas ${generadas}, omitidas ${omitidas}, fallos ${fallos}`);
       }
     }
   }));

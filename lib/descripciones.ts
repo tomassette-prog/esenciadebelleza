@@ -35,6 +35,8 @@ export function limpiarHTML(s: string): string {
   return (s || "").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function promptDe(p: ProductoDesc): string {
   const desc = limpiarHTML(p.descripcion_general || "");
   return `Eres especialista en copywriting para una tienda online de peluquería y estética profesional en España (esenciadebelleza.es).
@@ -102,14 +104,28 @@ export async function generarDescripcionConGemini(p: ProductoDesc): Promise<stri
   return null;
 }
 
-export async function ejecutarTrabajoDescripcion(id: string): Promise<ResultadoDescripcion> {
+export async function ejecutarTrabajoDescripcion(
+  ref: { id?: string | null; slug?: string | null }
+): Promise<ResultadoDescripcion> {
   const supa = createAdminClient();
+  const id = ref.id ?? "";
+  const slug = ref.slug ?? "";
 
-  const { data, error } = await supa
+  // Los items "Encontrados por Google" en Merchant Center llevan id numérico y
+  // no existen en productos_padre: se resuelven por el slug de su URL. La
+  // columna id es uuid, así que solo se consulta con el formato válido.
+  let consulta = supa
     .from("productos_padre")
-    .select("id, nombre, categoria, subcategoria, descripcion_general, marca:marcas(nombre)")
-    .eq("id", id)
-    .maybeSingle();
+    .select("id, nombre, categoria, subcategoria, descripcion_general, marca:marcas(nombre)");
+  if (UUID_RE.test(id)) {
+    consulta = consulta.eq("id", id);
+  } else if (slug) {
+    consulta = consulta.eq("slug", slug);
+  } else {
+    return { ok: true, id, generada: false, motivo: "sin identificador resoluble (id no es UUID y falta slug)" };
+  }
+
+  const { data, error } = await consulta.maybeSingle();
   if (error) return { ok: false, id, generada: false, motivo: error.message };
   if (!data) {
     return { ok: true, id, generada: false, motivo: "producto no encontrado (¿item obsoleto de Merchant Center?)" };
