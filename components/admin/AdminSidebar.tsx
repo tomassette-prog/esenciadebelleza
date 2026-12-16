@@ -30,6 +30,7 @@ const NAV_SECTIONS = [
       { href: "/admin/facturas", label: "Facturas", icon: "📄" },
       { href: "/admin/profesionales", label: "Profesionales", icon: "👩‍🎨" },
       { href: "/admin/resenas", label: "Reseñas", icon: "⭐" },
+      { href: "/admin/resenas/whatsapp", label: "Reseñas WhatsApp", icon: "💬" },
     ],
   },
   {

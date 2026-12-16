@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getResenasPendientes } from "@/actions/resenas";
 import { ModerarResenaBtn } from "@/components/admin/ModerarResenaBtn";
 
@@ -8,7 +9,15 @@ export default async function AdminResenasPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Reseñas pendientes ({resenas.length})</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Reseñas pendientes ({resenas.length})</h1>
+        <Link
+          href="/admin/resenas/whatsapp"
+          className="text-xs px-4 py-2 bg-neutral-900 text-white hover:bg-neutral-700 transition-colors"
+        >
+          Enviar reseñas por WhatsApp →
+        </Link>
+      </div>
 
       {resenas.length === 0 ? (
         <p className="text-sm text-neutral-500">No hay reseñas pendientes de moderación.</p>
