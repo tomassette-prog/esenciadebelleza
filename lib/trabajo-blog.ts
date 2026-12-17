@@ -8,6 +8,7 @@
 // resuelven a enlaces reales antes de publicar (el admin ya no revisa a mano).
 
 import { createClient } from "@supabase/supabase-js";
+import { componerPortadaConTexto } from "@/lib/portada-overlay";
 import {
   generarKeywordsCandidatas,
   seleccionarKeyword,
@@ -128,17 +129,28 @@ export async function ejecutarTrabajoBlog(
       generarPortadaConGemini(keyword.keyword),
     ]);
 
+    // Rótulo editorial sobre la portada (título + firma de marca). Si la
+    // composición falla, la portada se usa sin rótulo: el post no se para.
+    let portadaFinal = portada;
+    if (portada) {
+      try {
+        portadaFinal = await componerPortadaConTexto(portada, post.titulo, post.resumen);
+      } catch (e) {
+        console.warn("[blog] Rótulo de portada no aplicado:", (e as Error).message);
+      }
+    }
+
     const contenido_html = await resolverEnlacesProducto(post.contenido_html);
     const keywords = [keyword.keyword, post.keywords].filter(Boolean).join(", ");
 
     // Portada → Storage blog/posts/<slug>-<ts>.jpg (URL nueva siempre)
     let imagen_url: string | null = null;
     const ts = Date.now();
-    if (portada) {
+    if (portadaFinal) {
       const nombreArchivo = `${post.slug}-${ts}.jpg`;
       const { error: errSubida } = await supa.storage
         .from("blog")
-        .upload(`posts/${nombreArchivo}`, portada, { contentType: "image/jpeg", upsert: true });
+        .upload(`posts/${nombreArchivo}`, portadaFinal, { contentType: "image/jpeg", upsert: true });
       if (!errSubida) {
         imagen_url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/blog/posts/${nombreArchivo}`;
       } else {
