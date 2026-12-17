@@ -59,8 +59,19 @@ export async function crearResenaConToken(
   if (cuerpo.length < 5) return { ok: false, error: "Escribe unas palabras sobre el producto." };
 
   const supabase = createAdminClient();
+
+  // Una reseña por pedido y producto (el enlace del email es único por ambos).
+  const { data: existente } = await supabase
+    .from("resenas")
+    .select("id")
+    .eq("producto_id", datos.productoId)
+    .eq("pedido_id", datos.pedidoId)
+    .maybeSingle();
+  if (existente) return { ok: false, error: "Ya has dejado una reseña para este producto. ¡Gracias!" };
+
   const { error } = await supabase.from("resenas").insert({
     producto_id: datos.productoId,
+    pedido_id: datos.pedidoId,
     user_id: null,
     autor_nombre: (datos.autor_nombre ?? "").trim().slice(0, 60) || "Cliente",
     valoracion,

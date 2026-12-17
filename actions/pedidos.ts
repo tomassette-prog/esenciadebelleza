@@ -123,9 +123,14 @@ export async function actualizarEstadoPedido(id: string, estado: string) {
     }
   }
 
+  // Marcas de tiempo logísticas: la cadencia de reseñas se apoya en ellas.
+  const cambios: Record<string, string> = { estado };
+  if (estado === "enviado") cambios.enviado_at = new Date().toISOString();
+  if (estado === "entregado") cambios.entregado_at = new Date().toISOString();
+
   const { error } = await supabase
     .from("pedidos")
-    .update({ estado })
+    .update(cambios)
     .eq("id", id);
 
   if (error) return { error: error.message };

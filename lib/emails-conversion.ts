@@ -53,6 +53,36 @@ export async function enviarSolicitudResena(p: {
   });
 }
 
+// ── 1b. Recordatorio de reseña (una sola vez, si aún no hay reseña) ──────────
+
+export async function enviarRecordatorioResena(p: {
+  email: string;
+  pedidoRef: string;
+  productos: { nombre: string; urlResena: string }[];
+}) {
+  const items = p.productos
+    .map((prod) => `
+      <p style="font-size:14px;color:#3D2018;margin:20px 0 8px">${prod.nombre}</p>
+      ${boton(prod.urlResena, "Dejar mi reseña")}`)
+    .join("");
+
+  await enviarEmail({
+    to: p.email,
+    subject: `⭐ ¿Un minuto para tu opinión sobre el pedido ${p.pedidoRef}? — Esencia de Belleza`,
+    html: plantilla(`
+      <h1 style="font-size:20px;font-weight:normal;color:#3D2018;margin:16px 0">¿Qué tal te está yendo?</h1>
+      <p style="font-size:14px;color:#555;line-height:1.7">
+        Hace unos días te pedimos tu opinión sobre el pedido <strong>${p.pedidoRef}</strong>
+        y todavía no la hemos recibido. Si ya has podido probarlo, tu experiencia —buena o
+        mala— es la mejor guía para otras personas.
+      </p>
+      ${items}
+      <p style="font-size:12px;color:#888;margin-top:24px">
+        Si ya dejaste tu reseña, gracias: puedes ignorar este mensaje. Es el único recordatorio que recibirás.
+      </p>`),
+  });
+}
+
 // ── 2. Recordatorio de carrito abandonado ────────────────────────────────────
 
 export async function enviarRecordatorioCarrito(p: {
