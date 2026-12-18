@@ -245,7 +245,7 @@ export default function DetallePedidoClient({ pedido }: { pedido: Pedido }) {
         {pedido.pedidos_lineas.length === 0 && (
           <div className="px-5 py-4 bg-red-50 border-b border-red-200">
             <p className="text-sm text-red-700 font-medium">⚠️ Este pedido no tiene líneas de producto guardadas.</p>
-            <p className="text-xs text-red-500 mt-1">Es posible que el stock se agotó durante el checkout. Revisa Stripe para ver los artículos del carrito.</p>
+            <p className="text-xs text-red-500 mt-1">Es posible que el stock se agotó durante el checkout. Revisa el pago del cliente para ver los artículos del carrito.</p>
           </div>
         )}
         <table className="min-w-full text-sm">

@@ -391,7 +391,8 @@ export function pedidoAFactura(pedido: {
   const numero = `EB-${anio}-${numCorto}`;
 
   const metodoPagoLegible: Record<string, string> = {
-    stripe: "Tarjeta (Stripe)",
+    stripe: "Tarjeta",
+    cecabank: "Tarjeta",
     paypal: "PayPal",
     bizum: "Bizum",
     contrareembolso: "Contra reembolso",

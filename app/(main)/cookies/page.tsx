@@ -48,11 +48,6 @@ export default function CookiesPage() {
                 <td className="py-2">Sesión / 7 días</td>
               </tr>
               <tr>
-                <td className="py-2 pr-4 font-mono text-neutral-500">__stripe_*</td>
-                <td className="py-2 pr-4">Procesamiento de pagos seguro (Stripe)</td>
-                <td className="py-2">Sesión</td>
-              </tr>
-              <tr>
                 <td className="py-2 pr-4 font-mono text-neutral-500">_ga, _gid</td>
                 <td className="py-2 pr-4">Análisis de uso del sitio web (Google Analytics)</td>
                 <td className="py-2">2 años / 24h</td>
@@ -72,8 +67,8 @@ export default function CookiesPage() {
             <strong>Cookies analíticas:</strong> nos permiten conocer cómo los usuarios interactúan con el sitio para mejorar su funcionamiento. Solo se utilizan si da su consentimiento.
           </li>
           <li>
-            <strong>Cookies de terceros:</strong> Stripe utiliza cookies propias para garantizar la seguridad del pago. Consulte la política de cookies de{" "}
-            <a href="https://stripe.com/es/privacy" target="_blank" rel="noopener noreferrer" className="text-amber-700 hover:underline">Stripe</a>{" "}
+            <strong>Cookies de terceros:</strong> el pago con tarjeta se procesa en el TPV virtual del banco, que utiliza sus propias cookies de seguridad durante la transacción. El pago con PayPal puede utilizar cookies de{" "}
+            <a href="https://www.paypal.com/uk/webapps/mpp/ua/privacy-full" target="_blank" rel="noopener noreferrer" className="text-amber-700 hover:underline">PayPal</a>{" "}
             para más información.
           </li>
         </ul>

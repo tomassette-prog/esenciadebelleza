@@ -23,8 +23,8 @@ const ESTADO_LABEL: Record<string, { label: string; color: string }> = {
 };
 
 const METODO_LABEL: Record<string, string> = {
-  stripe:      "Tarjeta (Stripe)",
-  cecabank:    "Tarjeta (Cecabank)",
+  stripe:      "Tarjeta",
+  cecabank:    "Tarjeta",
   paypal:      "PayPal",
   bizum:       "Bizum",
   contrareembolso: "Contra reembolso",
