@@ -165,19 +165,11 @@ export function CheckoutCliente({
         setCargandoTarjeta(false);
         return;
       }
-      // El servidor devuelve el formulario ya firmado: se auto-envía al TPV
-      const form = document.createElement("form");
-      form.method = "POST";
-      form.action = res.gatewayUrl;
-      for (const [k, v] of Object.entries(res.campos)) {
-        const input = document.createElement("input");
-        input.type = "hidden";
-        input.name = k;
-        input.value = v;
-        form.appendChild(input);
-      }
-      document.body.appendChild(form);
-      form.submit();
+      // El TPV de Cecabank solo admite operaciones originadas en la URL
+      // registrada del comercio (depeluqueriaproductos.com): los campos ya
+      // firmados se publican desde el puente de pago servido allí.
+      const params = new URLSearchParams(res.campos);
+      window.location.href = `https://depeluqueriaproductos.com/?pago-esencia=1&${params.toString()}`;
     } catch {
       setError("Error al conectar con la pasarela de pago");
       setCargandoTarjeta(false);
