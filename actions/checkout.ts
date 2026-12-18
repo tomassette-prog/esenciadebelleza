@@ -67,6 +67,10 @@ export async function iniciarPagoCeca(
     email: string; nombre: string; apellidos: string; telefono: string;
     direccion: string; ciudad: string; provincia: string; codigo_postal: string;
     notas?: string;
+    facturacion?: {
+      empresa: string; nif_cif: string; direccion: string;
+      ciudad: string; provincia: string; codigo_postal: string;
+    } | null;
     cupon?: { id: string; codigo: string; descuento: number } | null;
   }
 ): Promise<{
@@ -167,6 +171,7 @@ export async function iniciarPagoCeca(
         ciudad:        datosEnvio.ciudad,
         provincia:     datosEnvio.provincia,
         codigo_postal: datosEnvio.codigo_postal,
+        facturacion:   datosEnvio.facturacion ?? null,
       },
     })
     .select("id")

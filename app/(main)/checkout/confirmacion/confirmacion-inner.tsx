@@ -97,17 +97,23 @@ export default function ConfirmacionInner() {
       return;
     }
 
-    confirmarPedidoCeca(numOper).then(({ ok, email, pedidoId }) => {
-      if (ok) {
-        compraOk(numOper);
-        if (email && pedidoId) {
-          setOrderData({ orderId: pedidoId, email });
+    // La notificación firmada del banco puede llegar justo después del retorno
+    // del cliente: se consulta varias veces antes de dar el pago por fallido.
+    (async () => {
+      for (let intento = 0; intento < 3; intento++) {
+        const { ok, email, pedidoId } = await confirmarPedidoCeca(numOper);
+        if (ok) {
+          compraOk(numOper);
+          if (email && pedidoId) {
+            setOrderData({ orderId: pedidoId, email });
+          }
+          setEstado("exito");
+          return;
         }
-        setEstado("exito");
-      } else {
-        setEstado("error");
+        if (intento < 2) await new Promise((r) => setTimeout(r, 2000));
       }
-    });
+      setEstado("error");
+    })();
   }, [searchParams, vaciar]);
 
   return (

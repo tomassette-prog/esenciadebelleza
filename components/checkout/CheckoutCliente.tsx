@@ -8,7 +8,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useCarrito } from "@/context/CarritoContext";
 import { calcularGastoEnvio, getZonaEnvio, getSuplementoContrareembolso } from "@/lib/envio";
-import { crearPedidoContrarembolso, crearPedidoBizum } from "@/actions/checkout";
+import { crearPedidoContrarembolso, crearPedidoBizum, iniciarPagoCeca } from "@/actions/checkout";
 import { validarCupon } from "@/actions/cupones";
 import { POBLACIONES } from "@/lib/poblaciones";
 import PaypalSmartButtons from "@/components/checkout/PaypalSmartButtons";
@@ -56,7 +56,7 @@ export function CheckoutCliente({
   const [paso, setPaso]               = useState<Paso>("direccion");
   const [gastoEnvioConf, setGastoEnvioConf] = useState(0);
   const [cargando, setCargando]       = useState(false);
-  const [cargandoStripe, setCargandoStripe] = useState(false);
+  const [cargandoTarjeta, setCargandoTarjeta] = useState(false);
   const [cargandoCR, setCargandoCR]         = useState(false);
   const [cargandoBizum, setCargandoBizum]   = useState(false);
   const [error, setError]                 = useState<string | null>(null);
@@ -150,8 +150,8 @@ export function CheckoutCliente({
     setCargando(false);
   }
 
-  async function pagarConStripe() {
-    setCargandoStripe(true);
+  async function pagarConTarjetaCeca() {
+    setCargandoTarjeta(true);
     setError(null);
     try {
       const datosCompletos = {
@@ -159,21 +159,28 @@ export function CheckoutCliente({
         facturacion: facturacionIgualEnvio ? null : facturacion,
         cupon: cuponAplicado ? { id: cuponAplicado.id, codigo: cuponAplicado.codigo, descuento: cuponAplicado.descuento } : null,
       };
-      const res = await fetch("/api/stripe/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lineas, packs, datosEnvio: datosCompletos }),
-      });
-      const data = await res.json();
-      if (data.url) {
-        window.location.href = data.url;
-      } else {
-        setError(data.error ?? "Error al conectar con Stripe");
-        setCargandoStripe(false);
+      const res = await iniciarPagoCeca(lineas, packs, datosCompletos);
+      if (res.error || !res.gatewayUrl || !res.campos) {
+        setError(res.error ?? "Error al conectar con la pasarela de pago");
+        setCargandoTarjeta(false);
+        return;
       }
+      // El servidor devuelve el formulario ya firmado: se auto-envía al TPV
+      const form = document.createElement("form");
+      form.method = "POST";
+      form.action = res.gatewayUrl;
+      for (const [k, v] of Object.entries(res.campos)) {
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = k;
+        input.value = v;
+        form.appendChild(input);
+      }
+      document.body.appendChild(form);
+      form.submit();
     } catch {
-      setError("Error al conectar con Stripe");
-      setCargandoStripe(false);
+      setError("Error al conectar con la pasarela de pago");
+      setCargandoTarjeta(false);
     }
   }
 
@@ -611,10 +618,10 @@ export function CheckoutCliente({
               Elige tu método de pago
             </h2>
 
-            {/* ── Stripe — pago con tarjeta ── */}
+            {/* ── Tarjeta — TPV Cecabank (cobro en depeluqueriaproductos) ── */}
             <button
-              onClick={pagarConStripe}
-              disabled={cargandoStripe}
+              onClick={pagarConTarjetaCeca}
+              disabled={cargandoTarjeta}
               className="group w-full py-4 px-6 bg-neutral-900 text-white text-sm tracking-wide hover:bg-neutral-800 disabled:opacity-50 transition-all flex items-center justify-between rounded-lg mb-4 shadow-sm"
             >
               <div className="flex items-center gap-3">
@@ -623,7 +630,7 @@ export function CheckoutCliente({
                     d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
                 </svg>
                 <span className="font-medium">
-                  {cargandoStripe
+                  {cargandoTarjeta
                     ? "Procesando…"
                     : "Pagar con tarjeta"}
                 </span>
