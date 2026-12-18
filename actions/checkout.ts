@@ -930,7 +930,7 @@ export async function crearPedidoBizum(
     } | null;
     cupon?: { id: string; codigo: string; descuento: number } | null;
   }
-): Promise<{ ok: boolean; pedidoId?: string; error?: string }> {
+): Promise<{ ok: boolean; pedidoId?: string; error?: string; total?: number; emailEnviado?: boolean }> {
   if (!lineas.length && !packs.length) return { ok: false, error: "El carrito está vacío" };
 
   const errCantidadesBizum = validarCantidades(lineas);
@@ -1040,9 +1040,10 @@ export async function crearPedidoBizum(
     ciudad: datosEnvio.ciudad, lineas: lineasEmail,
   };
 
-  // En serie: mismo motivo que en contra reembolso
+  // En serie: mismo motivo que en contra reembolso. Primero el correo crítico
+  // del cliente (instrucciones de pago) y después el aviso interno.
+  const emailEnviado = await enviarPendienteBizum(emailData);
   await enviarNotificacionPedido(emailData);
-  await enviarPendienteBizum(emailData);
 
-  return { ok: true, pedidoId: pedido.id };
+  return { ok: true, pedidoId: pedido.id, total: totalFinal, emailEnviado };
 }

@@ -210,7 +210,7 @@ export function CheckoutCliente({
       };
       const result = await crearPedidoBizum(lineas, packs, datosCompletos);
       if (result.ok) {
-        window.location.href = `/checkout/confirmacion?metodo=bizum&pedido=${result.pedidoId}&resultado=ok`;
+        window.location.href = `/checkout/confirmacion?metodo=bizum&pedido=${result.pedidoId}&resultado=ok&total=${(result.total ?? 0).toFixed(2)}`;
       } else {
         setError(result.error ?? "Error al crear el pedido");
         setCargandoBizum(false);

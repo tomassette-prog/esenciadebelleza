@@ -14,6 +14,8 @@ type Estado = "cargando" | "exito" | "error";
 interface OrderData {
   orderId: string;
   email: string;
+  metodo?: string;
+  total?: string;
 }
 
 export default function ConfirmacionInner() {
@@ -55,7 +57,7 @@ export default function ConfirmacionInner() {
     // ── Flujo Bizum ─────────────────────────────────────────────────────────
     if (metodo === "bizum" && pedidoId) {
       compraOk(pedidoId);
-      setOrderData({ orderId: pedidoId, email: "" });
+      setOrderData({ orderId: pedidoId, email: "", metodo: "bizum", total: searchParams.get("total") ?? "" });
       setEstado("exito");
       return;
     }
@@ -150,14 +152,36 @@ export default function ConfirmacionInner() {
               className="text-3xl font-light text-neutral-900 mb-3"
               style={{ fontFamily: "var(--font-cormorant)" }}
             >
-              Pedido confirmado
+              {orderData?.metodo === "bizum" ? "Pedido recibido — falta el pago" : "Pedido confirmado"}
             </h1>
-            <p className="text-neutral-600 mb-2">
-              Recibirás un email de confirmación en los próximos minutos con el número de seguimiento y detalles de tu pedido.
-            </p>
-            <p className="text-sm text-neutral-500 mb-8">
-              Si no lo recibiste, revisa tu carpeta de spam.
-            </p>
+            {orderData?.metodo === "bizum" ? (
+              <div className="text-left bg-orange-50 border-2 border-orange-300 rounded-xl p-6 mb-6">
+                <p className="font-semibold text-orange-900 mb-3">
+                  📱 Para confirmar tu pedido, realiza el pago por Bizum
+                </p>
+                <p className="text-neutral-700 mb-1">
+                  Envía <strong>{orderData.total ? `${orderData.total} €` : "el importe de tu pedido"}</strong> por Bizum al:
+                </p>
+                <p className="text-2xl font-bold text-orange-900 mb-3">622 00 44 08</p>
+                <p className="text-neutral-700">
+                  En el <strong>concepto</strong> indica tu número de pedido:{" "}
+                  <strong>#{orderData.orderId.slice(0, 8).toUpperCase()}</strong>
+                </p>
+                <p className="text-xs text-neutral-500 mt-3">
+                  Te hemos enviado estas instrucciones por email (si no las ves, revisa la carpeta de spam).
+                  Tu pedido quedará confirmado en cuanto recibamos el Bizum.
+                </p>
+              </div>
+            ) : (
+              <>
+                <p className="text-neutral-600 mb-2">
+                  Recibirás un email de confirmación en los próximos minutos con el número de seguimiento y detalles de tu pedido.
+                </p>
+                <p className="text-sm text-neutral-500 mb-8">
+                  Si no lo recibiste, revisa tu carpeta de spam.
+                </p>
+              </>
+            )}
             <Link
               href="/"
               className="inline-block px-8 py-3 bg-rose-100 text-rose-900 rounded-full hover:bg-rose-200 transition-colors font-medium text-sm"

@@ -2,7 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
-import { enviarNotificacionPedido, enviarConfirmacionCliente, ALMACEN_EMAILS } from "@/lib/email";
+import { enviarNotificacionPedido, enviarConfirmacionCliente, enviarPendienteBizum, ALMACEN_EMAILS } from "@/lib/email";
 import { verificarAdmin } from "@/lib/admin-auth";
 
 // ── Listar pedidos con métricas ──────────────────────────────────────────────
@@ -327,6 +327,49 @@ export async function lanzarPedidoWoo(
     await supabase.from("pedidos").update({ woo_estado: "error" }).eq("id", id);
     return { error: msg };
   }
+}
+
+// ── Reenviar instrucciones de pago Bizum al cliente ──────────────────────────
+export async function reenviarInstruccionesBizum(id: string) {
+  await verificarAdmin();
+  const supabase = createAdminClient();
+
+  const { data: pedido } = await supabase
+    .from("pedidos")
+    .select("*, pedidos_lineas(*)")
+    .eq("id", id)
+    .single();
+  if (!pedido) return { error: "Pedido no encontrado" };
+  if (pedido.metodo_pago !== "bizum") return { error: "Este pedido no es de pago por Bizum" };
+
+  const dir = (pedido.direccion_envio ?? {}) as Record<string, string>;
+  const lineasEmail = (pedido.pedidos_lineas as Array<{
+    nombre_producto: string; nombre_variacion?: string;
+    cantidad: number; precio_unitario: number;
+  }>).map((l) => ({
+    nombre:           l.nombre_producto,
+    nombre_variacion: l.nombre_variacion,
+    cantidad:         l.cantidad,
+    precio:           l.precio_unitario,
+  }));
+
+  const enviado = await enviarPendienteBizum({
+    pedidoId:   pedido.id,
+    email:      pedido.email_cliente,
+    nombre:     dir.nombre ?? "",
+    apellidos:  dir.apellidos ?? "",
+    total:      pedido.total,
+    gastoEnvio: pedido.gastos_envio ?? 0,
+    metodoPago: "bizum",
+    tipoPrecio: pedido.tipo_precio ?? "b2c",
+    provincia:  dir.provincia ?? "",
+    ciudad:     dir.ciudad ?? "",
+    lineas:     lineasEmail,
+  });
+
+  return enviado
+    ? { error: null }
+    : { error: "No se pudo enviar el email. Revisa la dirección del cliente e inténtalo de nuevo." };
 }
 
 // ── Eliminar pedidos pendientes o cancelados ─────────────────────────────────

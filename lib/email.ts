@@ -24,6 +24,24 @@ function createTransport() {
   });
 }
 
+type MailOptions = Parameters<ReturnType<typeof createTransport>["sendMail"]>[0];
+
+// El SMTP de DonDominio rechaza conexiones concurrentes y falla de forma
+// intermitente: se reintenta con transporte nuevo antes de rendirse.
+async function sendWithRetry(mail: MailOptions, retries = 2): Promise<{ ok: boolean; messageId?: string }> {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const transporter = createTransport();
+      const info = await transporter.sendMail(mail);
+      return { ok: true, messageId: info.messageId };
+    } catch (err) {
+      console.error(`[Email] Envío fallido (intento ${attempt}/${retries}):`, err);
+      if (attempt < retries) await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+  return { ok: false };
+}
+
 export interface PedidoNotificacion {
   pedidoId:     string;
   email:        string;
@@ -99,23 +117,18 @@ export async function enviarNotificacionPedido(
 </body>
 </html>`;
 
-  try {
-    const transporter = createTransport();
-    const info = await transporter.sendMail({
-      from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
-      to:      opts?.to ?? ADMIN_EMAILS,
-      subject: opts?.subject ?? `🛍️ Nuevo pedido — ${p.nombre} ${p.apellidos} · ${p.total.toFixed(2)} €`,
-      html,
-    });
-    console.log(`[Email] Notificación de pedido ${p.pedidoId} enviada (${info.messageId})`);
-  } catch (err) {
-    console.error("[Email] Error enviando notificación de pedido:", err);
-  }
+  const sent = await sendWithRetry({
+    from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
+    to:      opts?.to ?? ADMIN_EMAILS,
+    subject: opts?.subject ?? `🛍️ Nuevo pedido — ${p.nombre} ${p.apellidos} · ${p.total.toFixed(2)} €`,
+    html,
+  });
+  if (sent.ok) console.log(`[Email] Notificación de pedido ${p.pedidoId} enviada (${sent.messageId})`);
 }
 
 // ── Aviso de pedido pendiente de pago por Bizum ──────────────────────────────
-export async function enviarPendienteBizum(p: PedidoNotificacion) {
-  if (!process.env.EMAIL_PASS) return;
+export async function enviarPendienteBizum(p: PedidoNotificacion): Promise<boolean> {
+  if (!process.env.EMAIL_PASS) return false;
 
   const lineasHtml = p.lineas
     .map(
@@ -172,18 +185,18 @@ export async function enviarPendienteBizum(p: PedidoNotificacion) {
 </body>
 </html>`;
 
-  try {
-    const transporter = createTransport();
-    const info = await transporter.sendMail({
-      from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
-      to:      p.email,
-      subject: `⏳ Pedido #${p.pedidoId.slice(0, 8).toUpperCase()} pendiente de pago por Bizum — Esencia de Belleza`,
-      html,
-    });
-    console.log(`[Email] Aviso Bizum enviado a ${p.email} (${info.messageId})`);
-  } catch (err) {
-    console.error("[Email] Error enviando aviso pendiente Bizum:", err);
+  const sent = await sendWithRetry({
+    from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
+    to:      p.email,
+    subject: `⏳ Pedido #${p.pedidoId.slice(0, 8).toUpperCase()} pendiente de pago por Bizum — Esencia de Belleza`,
+    html,
+  });
+  if (sent.ok) {
+    console.log(`[Email] Aviso Bizum enviado a ${p.email} (${sent.messageId})`);
+  } else {
+    console.error(`[Email] No se pudo enviar el aviso Bizum a ${p.email} tras reintentos`);
   }
+  return sent.ok;
 }
 
 export async function enviarConfirmacionCliente(p: PedidoNotificacion) {
@@ -238,18 +251,13 @@ export async function enviarConfirmacionCliente(p: PedidoNotificacion) {
 </body>
 </html>`;
 
-  try {
-    const transporter = createTransport();
-    const info = await transporter.sendMail({
-      from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
-      to:      p.email,
-      subject: `✅ ¡Gracias por tu pedido! #${p.pedidoId.slice(0, 8).toUpperCase()} — Esencia de Belleza`,
-      html,
-    });
-    console.log(`[Email] Confirmación enviada a ${p.email} (${info.messageId})`);
-  } catch (err) {
-    console.error("[Email] Error enviando confirmación al cliente:", err);
-  }
+  const sent = await sendWithRetry({
+    from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
+    to:      p.email,
+    subject: `✅ ¡Gracias por tu pedido! #${p.pedidoId.slice(0, 8).toUpperCase()} — Esencia de Belleza`,
+    html,
+  });
+  if (sent.ok) console.log(`[Email] Confirmación enviada a ${p.email} (${sent.messageId})`);
 }
 
 // ── Notificación de nuevo profesional registrado ─────────────────────────────

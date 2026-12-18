@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { actualizarComision, actualizarEstadoPedido, lanzarPedidoWoo } from "@/actions/pedidos";
+import { actualizarComision, actualizarEstadoPedido, lanzarPedidoWoo, reenviarInstruccionesBizum } from "@/actions/pedidos";
 import { useRouter } from "next/navigation";
 
 const ESTADOS = [
@@ -55,6 +55,7 @@ export default function DetallePedidoClient({ pedido }: { pedido: Pedido }) {
   const [showModal, setShowModal]       = useState(false);
   const [notasProveedor, setNotasProveedor] = useState("");
   const [launching, setLaunching]       = useState(false);
+  const [reenviandoBizum, setReenviandoBizum] = useState(false);
 
   // Base de cálculo: total sin gastos de envío (lo que paga el cliente por productos)
   const baseCalculo = pedido.total - (pedido.gastos_envio ?? 0);
@@ -126,6 +127,18 @@ export default function DetallePedidoClient({ pedido }: { pedido: Pedido }) {
     }
   }
 
+  async function reenviarBizum() {
+    setReenviandoBizum(true);
+    setMsg(null);
+    const r = await reenviarInstruccionesBizum(pedido.id);
+    setReenviandoBizum(false);
+    if (r.error) {
+      setMsg({ type: "error", text: r.error });
+    } else {
+      setMsg({ type: "ok", text: "✓ Instrucciones de Bizum reenviadas al cliente" });
+    }
+  }
+
   const refPago = (pedido.stripe_payment_id ?? pedido.id).toString().slice(0, 20).toUpperCase();
 
   return (
@@ -163,6 +176,13 @@ export default function DetallePedidoClient({ pedido }: { pedido: Pedido }) {
             <p className="text-orange-700 text-sm">
               El cliente debe enviar <strong>{pedido.total.toFixed(2)} €</strong> por Bizum al <strong>622 00 44 08</strong>. Cambia el estado a &quot;Pagado&quot; cuando confirmes el cobro.
             </p>
+            <button
+              onClick={reenviarBizum}
+              disabled={reenviandoBizum}
+              className="mt-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-sm font-medium px-4 py-2 rounded-lg"
+            >
+              {reenviandoBizum ? "Enviando…" : "📧 Reenviar instrucciones al cliente"}
+            </button>
           </div>
         </div>
       )}
