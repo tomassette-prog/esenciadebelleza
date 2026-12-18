@@ -1,7 +1,13 @@
 import nodemailer from "nodemailer";
 
+// Avisos internos de venta: solo la tienda. El almacén no recibe nada hasta que
+// el admin lanza el pedido a WooCommerce (ver ALMACEN_EMAILS).
 const ADMIN_EMAILS = [
   "ziarresamot@gmail.com",
+];
+// Aviso de preparación: se envía al lanzar el pedido a WooCommerce, con las
+// líneas del pedido para poder prepararlo.
+export const ALMACEN_EMAILS = [
   "depeluqueriaproductos@gmail.com",
 ];
 const FROM_EMAIL  = process.env.EMAIL_FROM ?? "pedidos@esenciadebelleza.es";
@@ -34,7 +40,10 @@ export interface PedidoNotificacion {
   lineas:       { nombre: string; nombre_variacion?: string; cantidad: number; precio: number }[];
 }
 
-export async function enviarNotificacionPedido(p: PedidoNotificacion) {
+export async function enviarNotificacionPedido(
+  p: PedidoNotificacion,
+  opts?: { to?: string[]; subject?: string }
+) {
   if (!process.env.EMAIL_PASS) {
     console.warn("[Email] EMAIL_PASS no configurado, saltando notificación");
     return;
@@ -94,8 +103,8 @@ export async function enviarNotificacionPedido(p: PedidoNotificacion) {
     const transporter = createTransport();
     const info = await transporter.sendMail({
       from:    `"Esencia de Belleza" <${FROM_EMAIL}>`,
-      to:      ADMIN_EMAILS,
-      subject: `🛍️ Nuevo pedido — ${p.nombre} ${p.apellidos} · ${p.total.toFixed(2)} €`,
+      to:      opts?.to ?? ADMIN_EMAILS,
+      subject: opts?.subject ?? `🛍️ Nuevo pedido — ${p.nombre} ${p.apellidos} · ${p.total.toFixed(2)} €`,
       html,
     });
     console.log(`[Email] Notificación de pedido ${p.pedidoId} enviada (${info.messageId})`);

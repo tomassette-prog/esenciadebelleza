@@ -2,7 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
-import { enviarNotificacionPedido, enviarConfirmacionCliente } from "@/lib/email";
+import { enviarNotificacionPedido, enviarConfirmacionCliente, ALMACEN_EMAILS } from "@/lib/email";
 import { verificarAdmin } from "@/lib/admin-auth";
 
 // ── Listar pedidos con métricas ──────────────────────────────────────────────
@@ -254,7 +254,6 @@ export async function lanzarPedidoWoo(
       { key: "_eb_referencia_pago",   value: refPago },
       { key: "_eb_metodo_pago",       value: pedido.metodo_pago ?? "" },
       { key: "_eb_total_cliente",     value: pedido.total.toFixed(2) },
-      { key: "_new_order_email_sent", value: "true" }, // evitar email vacío de WooCommerce
     ],
   };
 
@@ -285,9 +284,11 @@ export async function lanzarPedidoWoo(
       woo_enviado_at: new Date().toISOString(),
     }).eq("id", id);
 
-    // Avisar al admin con el número de WooCommerce. El cliente ya recibió su
-    // confirmación al crear el pedido, así que no se le reenvía; la referencia
-    // WB es interna del proveedor.
+    // Aviso de preparación al almacén con el número de WooCommerce. Es el ÚNICO
+    // correo interno del pedido: hasta que se lanza desde el panel el almacén no
+    // recibe ningún aviso. El cliente ya recibió su confirmación al comprar.
+    // Los correos nativos de WooCommerce para pedidos de Esencia están
+    // silenciados en el endpoint de WordPress (functions.php del tema).
     const lineasEmail = (pedido.pedidos_lineas as Array<{
       nombre_producto: string; nombre_variacion?: string;
       cantidad: number; precio_unitario: number;
@@ -312,7 +313,10 @@ export async function lanzarPedidoWoo(
       ciudad:     dir.ciudad    ?? "",
       lineas:     lineasEmail,
     };
-    await enviarNotificacionPedido(emailWoo);
+    await enviarNotificacionPedido(emailWoo, {
+      to: ALMACEN_EMAILS,
+      subject: `📦 Pedido WB-${woo.id} para preparar — ${dir.nombre ?? ""} ${dir.apellidos ?? ""} · ${(pedido.total ?? 0).toFixed(2)} €`,
+    });
 
     revalidatePath("/admin/pedidos");
     revalidatePath(`/admin/pedidos/${id}`);
