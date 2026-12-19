@@ -23,6 +23,7 @@ export default function ConfirmacionInner() {
   const { vaciar, totalPrecio } = useCarrito();
   const [estado, setEstado] = useState<Estado>("cargando");
   const [orderData, setOrderData] = useState<OrderData | null>(null);
+  const [pagoRealizado, setPagoRealizado] = useState(false);
 
   const compraRegistrada = useRef(false);
 
@@ -100,6 +101,10 @@ export default function ConfirmacionInner() {
       return;
     }
 
+    // Si el cliente vuelve por la URL de éxito del TPV, el pago ya está hecho:
+    // el mensaje acompaña la espera de la confirmación firmada del banco.
+    if (resultado !== "ko") setPagoRealizado(true);
+
     // La notificación firmada del banco puede tardar: se consulta durante ~25 s
     // antes de dar el pago por pendiente de verificación. Nunca se pide al
     // cliente repetir el pago (riesgo de cobro doble).
@@ -130,7 +135,12 @@ export default function ConfirmacionInner() {
         {estado === "cargando" && (
           <div className="flex flex-col items-center gap-4">
             <div className="w-12 h-12 border-2 border-neutral-300 border-t-neutral-900 rounded-full animate-spin" />
-            <p className="text-sm text-neutral-500">Verificando pago...</p>
+            <p className="text-sm text-neutral-500">
+              {pagoRealizado ? "Pago realizado — confirmando con tu banco…" : "Verificando pago..."}
+            </p>
+            {pagoRealizado && (
+              <p className="text-xs text-neutral-400">Solo unos segundos. No cierres esta página.</p>
+            )}
           </div>
         )}
 
