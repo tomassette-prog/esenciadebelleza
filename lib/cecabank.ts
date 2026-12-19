@@ -105,15 +105,22 @@ export function verificarFirmaCeca(params: {
   const { merchantId, acquirerBin, terminalId, numOper, importe,
           tipoMoneda, exponente, referencia, firmaRecibida } = params;
 
-  const expected = firma([
+  const base = [
     pad(merchantId, 9), pad(acquirerBin, 10), pad(terminalId, 8),
     numOper, importe, tipoMoneda, exponente, referencia,
-  ]);
+  ];
+  const cifrado = process.env.CECA_CIFRADO ?? "SHA2";
+
+  // Según la versión de la especificación de Cecabank, la firma de la respuesta
+  // incluye o no el campo Cifrado al final. Se aceptan ambas: solo quien tiene
+  // la clave secreta puede producir cualquiera de las dos.
+  const candidatas = [firma(base), firma([...base, cifrado])];
 
   try {
-    return crypto.timingSafeEqual(
-      Buffer.from(firmaRecibida.toUpperCase()),
-      Buffer.from(expected),
+    const recibida = Buffer.from(firmaRecibida.toUpperCase());
+    return candidatas.some((c) =>
+      recibida.length === Buffer.from(c).length &&
+      crypto.timingSafeEqual(recibida, Buffer.from(c))
     );
   } catch {
     return false;

@@ -9,7 +9,7 @@ import { confirmarPedidoCeca, confirmarPedidoStripe } from "@/actions/checkout";
 import { capturarPagoPaypal } from "@/actions/paypal";
 import { trackEventoMeta, trackEventoGA } from "@/components/layout/MetaPixel";
 
-type Estado = "cargando" | "exito" | "error";
+type Estado = "cargando" | "exito" | "error" | "pago_pendiente";
 
 interface OrderData {
   orderId: string;
@@ -41,8 +41,11 @@ export default function ConfirmacionInner() {
     const metodo    = searchParams.get("metodo")      ?? "";
     const pedidoId  = searchParams.get("pedido")      ?? "";
 
-    // Pago cancelado
-    if (resultado === "ko") {
+    // Pago cancelado. Salvo en Cecabank: su confirmación la da la notificación
+    // firmada del banco, y el retorno puede llegar como "ko" incluso con el pago
+    // hecho (sesión antigua, cierre prematuro…), así que se verifica igualmente.
+    const esCeca = Boolean(numOper) && metodo !== "paypal";
+    if (resultado === "ko" && !esCeca) {
       setEstado("error");
       return;
     }
@@ -97,22 +100,27 @@ export default function ConfirmacionInner() {
       return;
     }
 
-    // La notificación firmada del banco puede llegar justo después del retorno
-    // del cliente: se consulta varias veces antes de dar el pago por fallido.
+    // La notificación firmada del banco puede tardar: se consulta durante ~25 s
+    // antes de dar el pago por pendiente de verificación. Nunca se pide al
+    // cliente repetir el pago (riesgo de cobro doble).
     (async () => {
-      for (let intento = 0; intento < 3; intento++) {
-        const { ok, email, pedidoId } = await confirmarPedidoCeca(numOper);
-        if (ok) {
-          compraOk(numOper);
-          if (email && pedidoId) {
-            setOrderData({ orderId: pedidoId, email });
+      try {
+        for (let intento = 0; intento < 8; intento++) {
+          const { ok, email, pedidoId } = await confirmarPedidoCeca(numOper);
+          if (ok) {
+            compraOk(numOper);
+            if (email && pedidoId) {
+              setOrderData({ orderId: pedidoId, email });
+            }
+            setEstado("exito");
+            return;
           }
-          setEstado("exito");
-          return;
+          if (intento < 7) await new Promise((r) => setTimeout(r, 3000));
         }
-        if (intento < 2) await new Promise((r) => setTimeout(r, 2000));
+      } catch {
+        // Sin conexión en mitad de la verificación: mismo estado que "sin confirmar"
       }
-      setEstado("error");
+      setEstado("pago_pendiente");
     })();
   }, [searchParams, vaciar]);
 
@@ -194,6 +202,43 @@ export default function ConfirmacionInner() {
             >
               Volver a la tienda
             </Link>
+          </>
+        )}
+
+        {estado === "pago_pendiente" && (
+          <>
+            <div className="w-16 h-16 bg-orange-50 border border-orange-200 rounded-full flex items-center justify-center mx-auto mb-6">
+              <svg className="w-8 h-8 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 6v6l4 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+            </div>
+            <h1
+              className="text-3xl font-light text-neutral-900 mb-3"
+              style={{ fontFamily: "var(--font-cormorant)" }}
+            >
+              Tu pago está en verificación
+            </h1>
+            <p className="text-neutral-600 mb-2">
+              Si has completado el pago, <strong>no lo repitas</strong>: lo estamos verificando con
+              el banco y recibirás la confirmación por email en unos minutos.
+            </p>
+            <p className="text-sm text-neutral-500 mb-8">
+              Si no has pagado o tienes cualquier duda, escríbenos y lo revisamos contigo.
+            </p>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              <Link
+                href="https://wa.me/34604825305"
+                className="inline-block px-8 py-3 bg-rose-100 text-rose-900 rounded-full hover:bg-rose-200 transition-colors font-medium text-sm"
+              >
+                Contactar por WhatsApp
+              </Link>
+              <Link
+                href="/"
+                className="inline-block px-8 py-3 border border-neutral-300 text-neutral-700 rounded-full hover:border-neutral-500 transition-colors font-medium text-sm"
+              >
+                Volver a la tienda
+              </Link>
+            </div>
           </>
         )}
 
