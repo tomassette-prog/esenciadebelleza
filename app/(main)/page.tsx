@@ -40,7 +40,7 @@ export default async function HomePage() {
   // ── Todas las queries independientes en paralelo ────────────────────────────
   const [
     packsDestacados,
-    { data: postsDestacados },
+    { data: postsPool },
     { data: ofertasRaw },
     { data: destacadosRaw },
     { data: nuevosRaw },
@@ -54,9 +54,8 @@ export default async function HomePage() {
       .from("posts")
       .select("slug, titulo, resumen, imagen_url, published_at")
       .eq("publicado", true)
-      .eq("destacado", true)
       .order("published_at", { ascending: false })
-      .limit(10),
+      .limit(40),
     adminClient
       .from("productos_padre")
       .select(PRODUCT_SELECT)
@@ -107,17 +106,22 @@ export default async function HomePage() {
     supabase.rpc("get_category_counts"),
   ]);
 
-  // Posts: fallback a recientes si no hay destacados
-  let posts = postsDestacados ?? [];
-  if (!posts.length) {
-    const { data: postsRecientes } = await adminClient
-      .from("posts")
-      .select("slug, titulo, resumen, imagen_url, published_at")
-      .eq("publicado", true)
-      .order("published_at", { ascending: false })
-      .limit(10);
-    posts = postsRecientes ?? [];
-  }
+  // Portada: mezcla aleatoria de posts recientes y antiguos. Se renueva en cada
+  // revalidación de la home (1 min): 4 recientes + 6 antiguos al azar, barajados,
+  // de modo que la portada nunca se estanca en los mismos posts.
+  const barajar = <T,>(xs: T[]): T[] => {
+    const copia = [...xs];
+    for (let i = copia.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [copia[i], copia[j]] = [copia[j], copia[i]];
+    }
+    return copia;
+  };
+  const recientes = (postsPool ?? []).slice(0, 10);
+  const antiguos = (postsPool ?? []).slice(10);
+  const posts = (postsPool ?? []).length <= 10
+    ? barajar(postsPool ?? [])
+    : barajar([...barajar(recientes).slice(0, 4), ...barajar(antiguos).slice(0, 6)]);
 
   // Fallback productos si no hay ofertas/destacados/nuevos
   let fallbackRaw: typeof ofertasRaw = null;
