@@ -30,6 +30,13 @@ export default async function HomePage() {
     marca:marcas(nombre),
     variaciones:productos_variaciones!inner(precio_b2c, precio_comparar, activa, stock)`;
 
+  // Casas de perfume árabe para el carrusel de perfumes orientales
+  const MARCAS_PERFUMES_ARABES = [
+    "lattafa", "al-haramain", "armaf", "maison-alhambra", "afnan",
+    "paris-corner", "french-avenue", "riiffs", "rave", "thuraya",
+    "adyan", "nusuk",
+  ];
+
   // ── Todas las queries independientes en paralelo ────────────────────────────
   const [
     packsDestacados,
@@ -39,6 +46,7 @@ export default async function HomePage() {
     { data: nuevosRaw },
     { data: carruselesData },
     { data: marcasRaw },
+    { data: marcasArabesRaw },
     { data: todosRaw },
   ] = await Promise.all([
     getPacksDestacados(),
@@ -92,6 +100,10 @@ export default async function HomePage() {
       .eq("activa", true)
       .not("logo_url", "is", null)
       .order("nombre"),
+    adminClient
+      .from("marcas")
+      .select("id")
+      .in("slug", MARCAS_PERFUMES_ARABES),
     supabase.rpc("get_category_counts"),
   ]);
 
@@ -117,6 +129,25 @@ export default async function HomePage() {
       .eq("variaciones.activa", true)
       .limit(12);
     fallbackRaw = data;
+  }
+
+  // ── Perfumes árabes: casas orientales (Lattafa, Al Haramain, Armaf…) ────────
+  // Solo fragancias (eau de parfum, eau de toilette, colonias): sin ambientadores ni brumas.
+  let perfumesArabesRaw: typeof ofertasRaw = null;
+  const idsMarcasArabes = (marcasArabesRaw ?? []).map((m: { id: string }) => m.id);
+  if (idsMarcasArabes.length > 0) {
+    const { data } = await adminClient
+      .from("productos_padre")
+      .select(PRODUCT_SELECT)
+      .eq("activo", true)
+      .eq("categoria", "perfumeria")
+      .eq("variaciones.activa", true)
+      .not("subcategoria", "in", "(ambientadores,brumas-y-velas)")
+      .in("marca_id", idsMarcasArabes)
+      .order("destacado", { ascending: false })
+      .order("nombre")
+      .limit(12);
+    perfumesArabesRaw = data;
   }
 
   const marcasConLogo = marcasRaw ?? [];
@@ -158,6 +189,7 @@ export default async function HomePage() {
   // Solo mostrar ofertas que tengan precio tachado real
   const ofertas: ProductoCatalogo[] = ofertasTodas.filter(p => p.precio_comparar_desde != null && p.precio_comparar_desde > p.precio_desde);
   const fallback: ProductoCatalogo[] = (fallbackRaw ?? []).map(toProductoCatalogo);
+  const perfumesArabes: ProductoCatalogo[] = (perfumesArabesRaw ?? []).map(toProductoCatalogo);
 
   // Carrusel 1: Ofertas → Destacados → Fallback
   const carruselProductos = ofertas.length > 0 ? ofertas : destacados.length > 0 ? destacados : fallback;
@@ -283,6 +315,17 @@ export default async function HomePage() {
           autoScrollMs={50000}
         />
       ))}
+
+      {/* ── Carrusel Perfumes Árabes ── */}
+      {perfumesArabes.length > 0 && (
+        <CarruselProductos
+          productos={perfumesArabes}
+          titulo="Perfumes Árabes"
+          subtitulo="El arte del perfume oriental"
+          verTodosHref="/productos/perfumeria"
+          autoScrollMs={50000}
+        />
+      )}
 
       {/* ── Nuestras marcas ── */}
       {tieneProductos && marcasConLogo.length > 0 && (
