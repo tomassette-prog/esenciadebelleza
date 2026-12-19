@@ -59,6 +59,7 @@ export function CheckoutCliente({
   const [cargandoTarjeta, setCargandoTarjeta] = useState(false);
   const [cargandoCR, setCargandoCR]         = useState(false);
   const [cargandoBizum, setCargandoBizum]   = useState(false);
+  const [modalCR, setModalCR]               = useState(false);
   const [error, setError]                 = useState<string | null>(null);
 
   const [datos, setDatos] = useState<DatosEnvio>({
@@ -699,7 +700,7 @@ export function CheckoutCliente({
             {/* ── Contra reembolso ── */}
             <div className="mt-4 pt-4 border-t border-neutral-200">
               <button
-                onClick={pagarContrarembolso}
+                onClick={() => setModalCR(true)}
                 disabled={cargandoCR}
                 className="group w-full py-4 px-6 bg-white border-2 border-neutral-300 text-neutral-900 text-sm tracking-wide hover:border-neutral-900 disabled:opacity-50 transition-all flex items-center justify-between rounded-lg"
               >
@@ -763,6 +764,74 @@ export function CheckoutCliente({
                 Pagas en efectivo al repartidor cuando recibas tu pedido
               </p>
             </div>
+
+            {/* ── Modal de confirmación de contrareembolso ── */}
+            {modalCR && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
+                  <div className="px-6 py-5 border-b border-neutral-100">
+                    <h2 className="text-xl font-bold text-neutral-900">Confirmar pedido contra reembolso</h2>
+                    <p className="text-sm text-neutral-500 mt-1">
+                      Pagarás en efectivo al repartidor cuando recibas tu pedido.
+                    </p>
+                  </div>
+                  <div className="px-6 py-5">
+                    <dl className="space-y-2 text-sm">
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-neutral-500">Productos</dt>
+                        <dd className="tabular-nums">
+                          {(totalPrecio - descuentoCupon).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-neutral-500">Envío</dt>
+                        <dd className="tabular-nums">
+                          {(gastoEnvioConf || gastoEnvio) > 0
+                            ? (gastoEnvioConf || gastoEnvio).toLocaleString("es-ES", { style: "currency", currency: "EUR" })
+                            : "Gratis"}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-3">
+                        <dt className="text-neutral-500">Suplemento contrareembolso</dt>
+                        <dd className="tabular-nums">{getSuplementoContrareembolso(totalPrecio).toFixed(2)} €</dd>
+                      </div>
+                      <div className="flex justify-between gap-3 border-t border-neutral-200 pt-2 text-base font-semibold">
+                        <dt>Total a pagar al repartidor</dt>
+                        <dd className="tabular-nums">
+                          {(totalPrecio - descuentoCupon + (gastoEnvioConf || gastoEnvio) + getSuplementoContrareembolso(totalPrecio)).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
+                        </dd>
+                      </div>
+                    </dl>
+                    <button
+                      onClick={() => setModalCR(false)}
+                      className="mt-4 w-full text-left rounded-lg border border-neutral-200 px-4 py-3 text-xs text-neutral-600 hover:border-neutral-400 transition-colors"
+                    >
+                      Pagar con <strong>tarjeta, PayPal o Bizum</strong> te cuesta{" "}
+                      <strong>
+                        {(totalPrecio - descuentoCupon + (gastoEnvioConf || gastoEnvio)).toLocaleString("es-ES", { style: "currency", currency: "EUR" })}
+                      </strong>{" "}
+                      — sin el suplemento de {getSuplementoContrareembolso(totalPrecio).toFixed(2)} €.{" "}
+                      <span className="underline font-medium">Elegir otro método de pago →</span>
+                    </button>
+                  </div>
+                  <div className="flex gap-3 px-6 py-4 border-t border-neutral-100">
+                    <button
+                      onClick={() => setModalCR(false)}
+                      className="flex-1 py-3 rounded-lg border border-neutral-300 text-neutral-700 text-sm font-medium hover:border-neutral-500 transition-colors"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      onClick={() => { setModalCR(false); pagarContrarembolso(); }}
+                      disabled={cargandoCR}
+                      className="flex-1 py-3 rounded-lg bg-neutral-900 text-white text-sm font-medium hover:bg-neutral-800 disabled:opacity-50 transition-colors"
+                    >
+                      {cargandoCR ? "Procesando…" : "Confirmar pedido"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* ── Bizum ── */}
             <div className="mt-4 pt-4 border-t border-neutral-200">

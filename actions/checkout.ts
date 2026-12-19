@@ -915,7 +915,10 @@ export async function crearPedidoContrarembolso(
 
   // En serie: el SMTP de DonDominio rechaza conexiones concurrentes y el fallo
   // se tragaba sin dejar rastro (no llegaba la notificación al admin)
-  await enviarNotificacionPedido(emailData);
+  await enviarNotificacionPedido({
+    ...emailData,
+    metodoPago: "Contra reembolso · confirmado por el cliente",
+  });
   await enviarConfirmacionCliente(emailData);
 
   return { ok: true, pedidoId: pedido.id };
