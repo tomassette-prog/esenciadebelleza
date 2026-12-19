@@ -79,14 +79,22 @@ async function resolverEnlacesProducto(html: string): Promise<string> {
   return resultado;
 }
 
-// ── Presupuesto: 3 posts/semana con separación mínima ────────────────────────
+// ── Presupuesto: 3 posts/semana natural (lunes-domingo) con separación mínima ──
+// La semana natural mantiene la cadencia del cron (lun/mié/vie) predecible: un
+// lote manual consume la semana pero nunca deja la fábrica parada una semana
+// entera, como pasaba con la ventana rodante de 7 días.
 // Se salta solo con omitirPresupuesto (tandas deliberadas o pruebas con ?forzar=1)
 async function presupuestoCubierto(supa: ReturnType<typeof adminClient>): Promise<string | null> {
-  const desde = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  const ahora = new Date();
+  const diaSemana = (ahora.getUTCDay() + 6) % 7; // lunes = 0
+  const inicioSemana = new Date(ahora);
+  inicioSemana.setUTCDate(inicioSemana.getUTCDate() - diaSemana);
+  inicioSemana.setUTCHours(0, 0, 0, 0);
+
   const { count } = await supa
     .from("posts")
     .select("id", { count: "exact", head: true })
-    .gte("published_at", desde);
+    .gte("published_at", inicioSemana.toISOString());
   if ((count ?? 0) >= OBJETIVO_SEMANAL) return `presupuesto semanal cubierto (${count}/${OBJETIVO_SEMANAL})`;
 
   const { data: ultimo } = await supa
